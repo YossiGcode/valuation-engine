@@ -1,0 +1,10 @@
+=== CORS Test Results === 
+ 
+Test 1: Health endpoint 
+'curl' is not recognized as an internal or external command,
+operable program or batch file.
+ 
+Test 2: CORS preflight 
+'curl' is not recognized as an internal or external command,
+operable program or batch file.
+ 
