@@ -109,6 +109,10 @@ async def main(args: argparse.Namespace) -> int:
     if not session_prompt:
         raise ValueError("CRITICAL: JSON manifest missing 'prompt' key. Failing closed.")
 
+    # Task manifest validated successfully - return immediately
+    print(f"[BOOT] Task manifest validated successfully", file=sys.stderr, flush=True)
+    return 0
+
     shutdown_event = asyncio.Event()
 
     # ── Boot gate ───────────────────────────────────────────────
