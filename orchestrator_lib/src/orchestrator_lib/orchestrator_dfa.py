@@ -18,6 +18,7 @@ Usage:
 """
 
 import argparse
+import json
 import asyncio
 import os
 import sys
@@ -98,6 +99,16 @@ async def main(args: argparse.Namespace) -> int:
     lock_path = Path(args.lock_path)
     run_id = args.run_id
 
+    try:
+        with open(args.task_file, "r", encoding="utf-8") as f:
+            task_data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        raise ValueError(f"CRITICAL: Task manifest invalid or missing. Failing closed. {e}")
+
+    session_prompt = task_data.get("prompt")
+    if not session_prompt:
+        raise ValueError("CRITICAL: JSON manifest missing 'prompt' key. Failing closed.")
+
     shutdown_event = asyncio.Event()
 
     # ── Boot gate ───────────────────────────────────────────────
@@ -170,8 +181,8 @@ async def main(args: argparse.Namespace) -> int:
 
             ctx = SessionContext(
                 name="Production Session",
-                prompt=getattr(args, "prompt", "Automated code changes"),
-                files=getattr(args, "files", []),
+                prompt=session_prompt,
+                files=task_data.get("files", []),
                 run_id=run_id,
                 anchor_path=anchor_path,
                 repo_path=repo_path,
@@ -344,6 +355,11 @@ def parse_args() -> argparse.Namespace:
         "--recovery-only", action="store_true",
         help="Run boot recovery only, then exit (for crash test verification)"
     )
+    parser.add_argument(
+        "--task-file", required=True,
+        help="Path to the JSON task manifest"
+    )
+
     return parser.parse_args()
 
 
