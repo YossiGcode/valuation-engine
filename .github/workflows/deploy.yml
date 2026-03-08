@@ -31,9 +31,9 @@ jobs:
 
   deploy:
     runs-on: ubuntu-latest
-    name: Deploy to VPS (manual trigger)
+    name: Deploy to VPS
     needs: build
-    if: github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v4
 
@@ -45,4 +45,5 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             cd /home/orchestrator/orchestrator-test-copy
+            docker-compose down frontend
             docker-compose -f docker-compose.yml up --build -d frontend
