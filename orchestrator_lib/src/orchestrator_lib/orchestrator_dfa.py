@@ -213,6 +213,7 @@ async def main(args: argparse.Namespace) -> int:
         )
 
         if state == DFAState.S_SUCCESS:
+            await ctx.notify_fn(f"✅ Session {run_id} complete. Commit pushed to GitHub.")
             return 0
         elif state == DFAState.S_WARNING:
             return 0  # commit succeeded, push failed — still "success"
