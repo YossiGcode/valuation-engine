@@ -26,11 +26,13 @@ services:
     command: redis-server --appendonly yes
 
   frontend:
-    image: node:20-alpine
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
     ports:
-      - "3000:3000"
-    # React/TailwindCSS frontend — wired in Phase 2
-    command: echo "Frontend service placeholder for Phase 2"
+      - "3000:80"
+    depends_on:
+      - backend
 
 volumes:
   redis_data:
