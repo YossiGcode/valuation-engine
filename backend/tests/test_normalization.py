@@ -56,7 +56,7 @@ class TestNormalizationHappyPath:
         assert result["period"] == "FY2024"
         assert result["period_type"] == "annual"
 
-    def test_unknown_tag_triggers_classifier(self):
+    def test_missing_ucoa_keys_skipped_silently(self):
         """
         Missing UCOA keys are skipped silently — no LLM classification fallback.
 
