@@ -203,10 +203,6 @@ async def run_session_dfa(ctx: SessionContext) -> DFAState:
             )
         clean_sha = sha_result.tail_stdout.strip()
 
-        await ctx.notify_fn(
-            f"🚀 *{ctx.name}* starting...\nBase SHA: `{clean_sha[:8]}`"
-        )
-
         # ── PROCESSING: Aider + verification ────────────────────
         advance_anchor_phase(ctx.anchor_path, "PROCESSING", "PRISTINE")
         state = DFAState.S_PROCESSING

@@ -134,6 +134,14 @@ async def main(args: argparse.Namespace) -> int:
         # ── Create anchor for this session ──────────────────────
         create_anchor(anchor_path, run_id, "Test Session", clean_sha)
 
+        # ── Send initial notification ───────────────────────────
+        if args.test_mode:
+            await _test_notify(f"🚀 Session {run_id} started.\nBase SHA: `{clean_sha[:8]}`")
+        else:
+            from orchestrator_lib.telegram_bridge import TelegramHITL
+            telegram_hitl = TelegramHITL()
+            telegram_hitl.send_notification(f"🚀 Session {run_id} started.\nBase SHA: `{clean_sha[:8]}`")
+
         # ── Build session context ───────────────────────────────
         if args.test_mode:
             # Test mode: make a trivial file change so there's something
@@ -159,9 +167,8 @@ async def main(args: argparse.Namespace) -> int:
             )
         else:
             # Production mode: use Telegram HITL for approval workflow
+            # (already instantiated above for initial notification)
             from orchestrator_lib.telegram_bridge import TelegramHITL
-
-            # Instantiate ONCE per session; pass single instance to both wrappers
             telegram_hitl = TelegramHITL()
 
             # Async wrapper for Telegram notifications (SessionContext expects Awaitable)
