@@ -4,7 +4,11 @@ from datetime import datetime, UTC
 from typing import Optional, Dict
 from data.normalization.ucoa_map import UCOA_BASELINE
 from data.normalization.llm_classifier import classify_unknown_tag
-from data.normalization.pipeline_flags import log_flag, WARN_CALCULATED_OVERRIDE, ERR_RESIDUAL_IMBALANCE
+from data.normalization.pipeline_flags import (
+    log_flag,
+    WARN_CALCULATED_OVERRIDE,
+    ERR_RESIDUAL_IMBALANCE
+)
 from schemas.financials import FinancialMetric, FinancialStatement, FilingMetadata
 
 
