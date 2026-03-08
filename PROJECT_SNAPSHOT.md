@@ -1,9 +1,9 @@
 # PROJECT SNAPSHOT — Valuation Engine
 
-**Generated:** 2026-03-02
-**Sessions Covered:** 1–13B
-**Runtime:** Local uvicorn (Python 3.13 + FastAPI, Vite + React + TypeScript)
-**Status:** UCOA pipeline production-stable, 11/11 tickers passing (FY2024)
+**Generated:** 2026-03-08
+**Sessions Covered:** 1–18
+**Runtime:** Local Python 3.14 + FastAPI (uvicorn), Vite + React + TypeScript; Docker available
+**Status:** UCOA pipeline production-stable; 503-ticker stress test: 486/503 clean (96.6%); orchestrator deployment operationally evidenced on VPS
 **Working Directory:** `C:\Claude-Apps\valuation-engine`
 
 ---
@@ -25,12 +25,28 @@ C:\Claude-Apps\valuation-engine/
 │   └── settings.local.json [S1]
 ├── .env [S1]
 ├── .env.example [S1]
-├── .gitignore [S1]
+├── .gitignore [S1] → [S18: added .claude/, backend/logs/, *.log, *.txt, *.bat, *.ps1]
 ├── README.md [S1]
-├── PROJECT_SNAPSHOT.md [S13B] ← THIS FILE
+├── PROJECT_SNAPSHOT.md [S13B] → [S19: updated] ← THIS FILE
+├── AUDIT_REPORT.md [orchestrator/bot — commit 1be5823]
+├── CHANGES_SUMMARY.md [orchestrator deployment]
+├── EXECUTION_REPORT.md [orchestrator deployment]
 ├── package.json [S3]
 ├── package-lock.json [S3]
 ├── docker-compose.yml [S2]
+│
+├── orchestrator_lib/                ← autonomous session runner (VPS deployment)
+│   ├── orchestrator.service [orchestrator — production systemd config]
+│   ├── pyproject.toml [orchestrator]
+│   ├── src/orchestrator_lib/
+│   │   ├── orchestrator_dfa.py [orchestrator]
+│   │   ├── telegram_bridge.py [orchestrator — HITL drain logic]
+│   │   ├── anchor_engine.py [orchestrator]
+│   │   ├── boot_recovery.py [orchestrator]
+│   │   ├── run_session_dfa.py [orchestrator]
+│   │   └── subprocess_sandbox.py [orchestrator]
+│   └── tests/
+│       └── test_commit_crash_e2e.py [orchestrator — 375-line SIGKILL crash test]
 │
 ├── backend/
 │   ├── __init__.py [S1]
@@ -39,10 +55,17 @@ C:\Claude-Apps\valuation-engine/
 │   ├── requirements.txt [S1] → [S11: added pytest-timeout]
 │   ├── requirements-core.txt [S1]
 │   ├── pytest.ini [S11]
+│   ├── batch_stress_test.py [S16]
+│   ├── diag_xom.py [debug script]
+│   │
+│   ├── logs/                        ← gitignored (backend/logs/ in .gitignore)
+│   │   ├── .gitkeep [S16]
+│   │   ├── pipeline_flags.jsonl [S16, regenerated each run]
+│   │   └── triage_report.csv [S16, regenerated each run]
 │   │
 │   ├── api/
 │   │   ├── __init__.py [S1]
-│   │   └── routes.py [S3] → [S8: net_debt field] → [S10: sensitivity] → [S13B: no changes]
+│   │   └── routes.py [S3] → [S8: net_debt] → [S10: sensitivity] → [S15: /comps endpoint, Yahoo v8]
 │   │
 │   ├── cache/
 │   │   ├── __init__.py [S1]
@@ -50,11 +73,11 @@ C:\Claude-Apps\valuation-engine/
 │   │
 │   ├── core/
 │   │   ├── __init__.py [S1]
-│   │   └── config.py [S1]
+│   │   └── config.py [S1] → [S18: extra="ignore" for pydantic-settings v2]
 │   │
 │   ├── schemas/
 │   │   ├── __init__.py [S1]
-│   │   └── financials.py [S3] → [S8: net_debt, market_price] → [S10: sensitivity]
+│   │   └── financials.py [S3] → [S8: net_debt, market_price] → [S10: sensitivity] → [S15: CompsResponse]
 │   │
 │   ├── models/
 │   │   ├── __init__.py [S3]
@@ -63,11 +86,16 @@ C:\Claude-Apps\valuation-engine/
 │   ├── data/
 │   │   ├── __init__.py [S1]
 │   │   ├── ingestion.py [S1]
-│   │   └── normalization/
-│   │       ├── __init__.py [S3] → [S14: frame-based fiscal year matching]
-│   │       ├── llm_classifier.py [S5]
-│   │       ├── ucoa_map.py [S3] → [S12: tag additions] → [S13A: 5 verified fixes] → [S13B: SharesOutstanding in BALANCE_SHEET_KEYS]
-│   │       └── flagged_tags.log [S5]
+│   │   ├── normalization/
+│   │   │   ├── __init__.py [S3] → [S14: frame-based filtering] → [S15c: datetime UTC] → [S16: WARN logging] → [S17: TemporaryEquity + ValueError gate]
+│   │   │   ├── llm_classifier.py [S5]
+│   │   │   ├── ucoa_map.py [S3] → [S12: tag additions] → [S13A: 5 verified fixes] → [S13B: SharesOutstanding] → [S16: tag synonyms] → [S17: TemporaryEquity mapping]
+│   │   │   └── flagged_tags.log [S5]
+│   │   └── stress_test/
+│   │       ├── __init__.py [S16]
+│   │       ├── fetch_sp500.py [S16]
+│   │       ├── triage_flags.py [S16]
+│   │       └── sp500_tickers.csv [S16, gitignored]
 │   │
 │   ├── scripts/
 │   │   ├── __init__.py [S3]
@@ -104,10 +132,10 @@ C:\Claude-Apps\valuation-engine/
         ├── App.css [S3]
         │
         ├── api/
-        │   └── client.ts [S3] → [S8: fetchSeedAssumptions] → [S10: runSensitivity] → [S13B: no changes]
+        │   └── client.ts [S3] → [S8: fetchSeedAssumptions] → [S10: runSensitivity] → [S15: fetchComps]
         │
         ├── types/
-        │   └── financials.ts [S3] → [S8: market_price] → [S10: sensitivity] → [S13B: no changes]
+        │   └── financials.ts [S3] → [S8: market_price] → [S10: sensitivity] → [S15: CompsResponse]
         │
         ├── hooks/
         │   └── useDebounce.ts [S7]
@@ -116,13 +144,14 @@ C:\Claude-Apps\valuation-engine/
         │   └── react.svg [S3]
         │
         └── components/
-            ├── Dashboard.tsx [S7] → [S8: net_debt, premium/discount] → [S10: sensitivity auto-fire] → [S13B: no changes]
+            ├── Dashboard.tsx [S7] → [S8: net_debt, premium/discount] → [S10: sensitivity auto-fire] → [S15: compsData wiring]
             ├── TickerSearch.tsx [S3] → [S13B: loading text updated]
             ├── AssumptionsPanel.tsx [S7]
             ├── ProjectionChart.tsx [S7]
             ├── ValuationSummary.tsx [S8]
             ├── TransparencyTable.tsx [S7]
-            └── SensitivityTable.tsx [S10]
+            ├── SensitivityTable.tsx [S10]
+            └── CompsPanel.tsx [S15]
 ```
 
 ---
@@ -1129,20 +1158,24 @@ kill %1
 
 ---
 
-## SECTION 13 — Full Roadmap (S13B → beyond)
+## SECTION 13 — Full Roadmap (Post-S18)
 
-| Session | Feature | Moat Contribution | Blocked By | Status |
-|---------|---------|-------------------|-----------|--------|
-| 13B | Add XOM to test suite + cache warmup + loading UX | Improves test coverage to 11/11, reduces first-load latency | none | ✅ COMPLETE |
-| 14-READY | Historical Comps Panel | Displays EV/EBITDA, P/E, EV/Revenue multiples alongside DCF-implied values | Session 13B | 📋 PLANNED |
-| 15 | Multi-scenario Bull/Base/Bear + Shareable URL | Enables scenario comparison, exportable reports | Session 14 | 📋 PLANNED |
-| 16 | Reverse DCF (market-implied growth rate) | Decomposes market price into implied assumptions (What growth rate justifies $225/share?) | Session 13B | 📋 PLANNED |
-| 17 | SOTP — Sum of the Parts valuation | Segments company into business units, values separately, sums equity value | Session 14 | 📋 PLANNED |
-| 18 | Relative Valuation (peer EV multiples) | Displays peer multiples, comparable transaction data, quartile rankings | Session 14 | 📋 PLANNED |
-| 19 | 50-ticker coverage expansion | Extends test roster to S&P 50 mega-caps | Session 13B | 📋 PLANNED |
-| 20 | Fiscal year flexibility (FY2020–2024) | Allows historical trend analysis, regressions, cyclical analysis | Session 14 | 📋 PLANNED |
-| 21 | API tier scaffolding (auth, rate limiting, /normalize endpoint) | Exposes normalization as API contract, enables third-party integrations | Session 13B | 📋 PLANNED |
-| 22 | Freemium gate (saved scenarios, PDF export, paywall) | Monetization layer, user account system | Session 21 | 📋 PLANNED |
+| Session | Feature | Moat Contribution | Status |
+|---------|---------|-------------------|--------|
+| S13B | Add XOM to test suite + cache warmup + loading UX | Improves test coverage to 11/11, reduces first-load latency | ✅ COMPLETE |
+| S14 | SharesOutstanding period filter fix (CY2024Q4I frame) | Frame-based XBRL filtering — correct fiscal year binding | ✅ COMPLETE |
+| S15 | Historical Comps Panel | Trailing + DCF-implied EV/EBITDA, P/E, EV/Revenue multiples | ✅ COMPLETE |
+| S16 | 503-ticker stress test + 3 optimizations | LLM classifier removed, tag synonyms added, WARN logging wired | ✅ COMPLETE |
+| S17 | TemporaryEquity + 5% hard ValueError gate | Mezzanine equity in balance-sheet reconciliation; hard imbalance gate | ✅ COMPLETE |
+| S18 | Re-run stress test (measure S17 impact) | 230→17 ERR_RESIDUAL_IMBALANCE (−92.6%); config.py + gitignore fixes | ✅ COMPLETE |
+| **S20** | **Multi-scenario Bull/Base/Bear + shareable URL** | **Scenario comparison, URL-encoded assumptions, exportable reports** | **▶ NEXT** |
+| S21 | Reverse DCF (market-implied growth rate) | Decomposes market price into implied growth assumptions | 📋 PLANNED |
+| S22 | SOTP — Sum of the Parts valuation | Segments company by business unit, values separately | 📋 PLANNED |
+| S23 | Relative Valuation (peer EV multiples) | Peer multiples, comparable transactions, quartile rankings | 📋 PLANNED |
+| S24 | 50-ticker coverage expansion | Extends integration test roster to S&P 50 mega-caps | 📋 PLANNED |
+| S25 | Fiscal year flexibility (FY2020–2024) | Historical trend analysis, regressions, cyclical analysis | 📋 PLANNED |
+| S26 | API tier scaffolding (auth, rate limiting, /normalize) | Exposes normalization as API contract, enables third-party integrations | 📋 PLANNED |
+| S27 | Freemium gate (saved scenarios, PDF export, paywall) | Monetization layer, user account system | 📋 PLANNED |
 
 ---
 
@@ -1234,11 +1267,11 @@ Validation
 ## Document Metadata
 
 **File:** C:\Claude-Apps\valuation-engine\PROJECT_SNAPSHOT.md
-**Generated:** 2026-03-02
-**Author:** Claude (Session 1–13B)
+**Generated:** 2026-03-08
+**Author:** Claude (Sessions 1–18)
 **Total UCOA Keys:** 46 (all mapped)
-**Total Test Tickers:** 11 (all passing FY2024)
-**API Endpoints:** 4 (financials, dcf, seed-assumptions, sensitivity)
-**React Components:** 7 (Dashboard, TickerSearch, TransparencyTable, AssumptionsPanel, ProjectionChart, ValuationSummary, SensitivityTable)
+**Total Test Tickers:** 11 (passing FY2024); 503-ticker stress test: 486/503 clean (96.6%)
+**API Endpoints:** 5 (financials, dcf, seed-assumptions, sensitivity, comps)
+**React Components:** 8 (Dashboard, TickerSearch, TransparencyTable, AssumptionsPanel, ProjectionChart, ValuationSummary, SensitivityTable, CompsPanel)
 **Permanent Limitations:** 2 (DATA-001 XOM CostOfRevenue, DATA-015 JNJ OperatingIncome_EBIT)
 **Production Ready:** ✅ YES
