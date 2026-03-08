@@ -1,7 +1,8 @@
-import { Chart as ChartJS} from 'chart.js';
-import type { ChartOptions } from 'chart.js';
 import { Chart } from 'react-chartjs-2';
+import type { ChartData, ChartOptions } from 'chart.js';
 import type { DCFOutput } from '../types/financials';
+
+type MixedChartType = 'bar' | 'line';
 
 interface ProjectionChartProps {
   output: DCFOutput;
@@ -15,11 +16,10 @@ export default function ProjectionChart({
   // Generate labels for 5 fiscal years
   const labels = Array.from({ length: 5 }, (_, i) => `FY${fiscalYear + i + 1}`);
 
-  // Ensure data is available
   const revenues = output.projected_revenues ?? [];
   const ufcf = output.projected_ufcf ?? [];
 
-  const data = {
+  const data: ChartData<MixedChartType, number[], string> = {
     labels,
     datasets: [
       {
@@ -46,7 +46,7 @@ export default function ProjectionChart({
     ],
   };
 
-  const options: ChartOptions<'bar'> = {
+  const options: ChartOptions<MixedChartType> = {
     // @ts-ignore
     backgroundColor: 'transparent',
     responsive: true,
