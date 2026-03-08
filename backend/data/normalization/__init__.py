@@ -21,6 +21,7 @@ BALANCE_SHEET_KEYS = {
     "AccountsPayable", "ShortTermDebt", "OtherCurrentLiabilities",
     "TotalCurrentLiabilities", "LongTermDebt", "DeferredRevenue",
     "OtherNonCurrentLiabilities", "TotalLiabilities", "TotalEquity",
+    "TemporaryEquity",
     "SharesOutstanding"  # Uses CY{year}Q4I frame (balance sheet point-in-time)
 }
 
@@ -315,18 +316,27 @@ def normalize_raw_filing(
     total_assets = metrics.get("TotalAssets", {}).get("value", 0)
     total_liabilities = metrics.get("TotalLiabilities", {}).get("value", 0)
     total_equity = metrics.get("TotalEquity", {}).get("value", 0)
+    temporary_equity = metrics.get("TemporaryEquity", {}).get("value", 0)
 
     if total_assets > 0:
-        imbalance = abs(total_assets - (total_liabilities + total_equity))
-        tolerance = total_assets * 0.01  # 1% tolerance for rounding
+        # Include TemporaryEquity in the reconciliation (mezzanine equity)
+        total_equity_all_classes = total_equity + temporary_equity
+        imbalance = abs(total_assets - (total_liabilities + total_equity_all_classes))
+        tolerance = total_assets * 0.05  # 5% hard gate threshold
         if imbalance > tolerance:
+            error_msg = (
+                f"Balance sheet imbalance: Assets={total_assets}, "
+                f"Liabilities+Equity={total_liabilities + total_equity_all_classes}, "
+                f"Delta={imbalance} (>{tolerance:.0f} threshold)"
+            )
             log_flag(
                 ticker=ticker,
                 error_code=ERR_RESIDUAL_IMBALANCE,
                 ucoa_key="BalanceSheet",
-                raw_tags_involved=["TotalAssets", "TotalLiabilities", "TotalEquity"],
-                message=f"Balance sheet imbalance: Assets={total_assets}, Liabilities+Equity={total_liabilities + total_equity}, Delta={imbalance}"
+                raw_tags_involved=["TotalAssets", "TotalLiabilities", "TotalEquity", "TemporaryEquity"],
+                message=error_msg
             )
+            raise ValueError(f"ERR_MODEL_INVALID: Balance sheet imbalance exceeds 5% threshold. {error_msg}")
 
     return {
         "period": period,

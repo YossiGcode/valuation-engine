@@ -148,6 +148,11 @@ UCOA_BASELINE = {
         "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
         "StockholdersEquity"
     ],
+    "TemporaryEquity": [
+        "TemporaryEquity",
+        "RedeemablePreferredStock",
+        "RedeemableNoncontrollingInterest"
+    ],
 
     # Cash Flow Statement (11)
     # NOTE: NetIncome_CFS is a read-through alias of NetIncome from the IS.

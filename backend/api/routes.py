@@ -53,6 +53,11 @@ async def get_normalized_financials(ticker: str, fiscal_year: int = 2024) -> Fin
             ticker=ticker.upper()
         )
         return FinancialStatement(**normalized_dict)
+    except ValueError as ve:
+        # Balance sheet imbalance or other validation errors
+        if "ERR_MODEL_INVALID" in str(ve):
+            raise HTTPException(status_code=422, detail=str(ve))
+        raise HTTPException(status_code=500, detail=f"Normalization failed for {ticker} FY{fiscal_year}: {ve}")
     except Exception as e:
         raise HTTPException(
             status_code=500,
