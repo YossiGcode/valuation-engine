@@ -11,3 +11,9 @@ dist
 .venv
 .aider*
 .claude/
+.venv/
+.venv-test/
+__pycache__/
+node_modules/
+*.log
+backend/logs/
