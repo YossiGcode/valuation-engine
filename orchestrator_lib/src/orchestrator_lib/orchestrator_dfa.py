@@ -112,6 +112,14 @@ async def main(args: argparse.Namespace) -> int:
 
     shutdown_event = asyncio.Event()
 
+    # ── Send initial notification BEFORE boot validation ────────
+    if args.test_mode:
+        await _test_notify(f"🚀 Session {run_id} started.")
+    else:
+        from orchestrator_lib.telegram_bridge import TelegramHITL
+        telegram_hitl = TelegramHITL()
+        telegram_hitl.send_notification(f"🚀 Session {run_id} started.")
+
     # ── Boot gate ───────────────────────────────────────────────
     print(f"[BOOT] verify_pristine_and_lock starting", file=sys.stderr, flush=True)
 
@@ -134,13 +142,13 @@ async def main(args: argparse.Namespace) -> int:
         # ── Create anchor for this session ──────────────────────
         create_anchor(anchor_path, run_id, "Test Session", clean_sha)
 
-        # ── Send initial notification ───────────────────────────
+        # ── Send base SHA notification ──────────────────────────
         if args.test_mode:
-            await _test_notify(f"🚀 Session {run_id} started.\nBase SHA: `{clean_sha[:8]}`")
+            await _test_notify(f"Base SHA: `{clean_sha[:8]}`")
         else:
             from orchestrator_lib.telegram_bridge import TelegramHITL
             telegram_hitl = TelegramHITL()
-            telegram_hitl.send_notification(f"🚀 Session {run_id} started.\nBase SHA: `{clean_sha[:8]}`")
+            telegram_hitl.send_notification(f"Base SHA: `{clean_sha[:8]}`")
 
         # ── Build session context ───────────────────────────────
         if args.test_mode:
