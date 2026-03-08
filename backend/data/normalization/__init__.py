@@ -317,10 +317,10 @@ def normalize_raw_filing(
                 )
 
     # Balance sheet reconciliation check: ERR_RESIDUAL_IMBALANCE
-    total_assets = metrics.get("TotalAssets", {}).get("value", 0)
-    total_liabilities = metrics.get("TotalLiabilities", {}).get("value", 0)
-    total_equity = metrics.get("TotalEquity", {}).get("value", 0)
-    temporary_equity = metrics.get("TemporaryEquity", {}).get("value", 0)
+    total_assets = (metrics.get("TotalAssets") or {}).get("value", 0)
+    total_liabilities = (metrics.get("TotalLiabilities") or {}).get("value", 0)
+    total_equity = (metrics.get("TotalEquity") or {}).get("value", 0)
+    temporary_equity = (metrics.get("TemporaryEquity") or {}).get("value", 0)
 
     if total_assets > 0:
         # Include TemporaryEquity in the reconciliation (mezzanine equity)
