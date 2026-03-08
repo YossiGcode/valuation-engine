@@ -9,8 +9,12 @@ interface SensitivityTableProps {
 export default function SensitivityTable({ data, loading, onRecalculate }: SensitivityTableProps) {
   const { grid, current_wacc, current_tgr, market_price } = data;
 
+  if (grid.length === 0 || grid.some(row => row.length === 0)) {
+    return null;
+  }
+
   const tgrValues = grid[0]?.map(cell => cell.tgr) ?? [];
-  const waccValues = grid.map(row => row[0].wacc);
+  const waccValues = grid.map(row => row[0]!.wacc);
 
   const fmt = (v: number) => `$${v.toFixed(0)}`;
 
@@ -58,7 +62,7 @@ export default function SensitivityTable({ data, loading, onRecalculate }: Sensi
             {grid.map((row, ri) => (
               <tr key={waccValues[ri]}>
                 <td className="px-3 py-2 text-gray-400 text-xs font-medium text-right">
-                  {(waccValues[ri] * 100).toFixed(1)}%
+                  {((waccValues[ri] ?? 0) * 100).toFixed(1)}%
                 </td>
                 {row.map(cell => (
                   <td
