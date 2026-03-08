@@ -133,6 +133,30 @@ class TelegramHITL:
             return False
 
         # Poll for approval response
+        # Drain stale messages before entering approval loop.
+        try:
+            drain_resp = requests.get(
+                f"{self.api_url}/getUpdates",
+                params={"offset": self.last_update_id + 1, "timeout": 0},
+                timeout=10
+            )
+            if drain_resp.status_code == 200:
+                drain_data = drain_resp.json()
+                if drain_data.get("ok") and drain_data.get("result"):
+                    for upd in drain_data["result"]:
+                        uid = upd.get("update_id")
+                        if uid:
+                            self.last_update_id = max(self.last_update_id, uid)
+                    import sys
+                    print(
+                        f"[Telegram] Drained {len(drain_data['result'])} stale update(s). "
+                        f"Offset now: {self.last_update_id + 1}",
+                        file=sys.stderr, flush=True
+                    )
+        except Exception as drain_err:
+            import sys
+            print(f"[Telegram] Drain warning: {drain_err}", file=sys.stderr, flush=True)
+
         start_time: float = time.time()
         affirmative_keywords = {"yes", "y", "approve"}
         negative_keywords = {"no", "n", "reject"}
