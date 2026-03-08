@@ -112,14 +112,6 @@ async def main(args: argparse.Namespace) -> int:
 
     shutdown_event = asyncio.Event()
 
-    # ── Send initial notification BEFORE boot validation ────────
-    if args.test_mode:
-        await _test_notify(f"🚀 Session {run_id} started.")
-    else:
-        from orchestrator_lib.telegram_bridge import TelegramHITL
-        telegram_hitl = TelegramHITL()
-        telegram_hitl.send_notification(f"🚀 Session {run_id} started.")
-
     # ── Boot gate ───────────────────────────────────────────────
     print(f"[BOOT] verify_pristine_and_lock starting", file=sys.stderr, flush=True)
 
