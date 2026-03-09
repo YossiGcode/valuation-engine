@@ -239,8 +239,26 @@ async def main(args: argparse.Namespace) -> int:
 
         if state == DFAState.S_SUCCESS:
             await ctx.notify_fn(f"✅ Session {run_id} complete. Commit pushed to GitHub.")
+
+            # Clean up task file to prevent re-triggering on restart
+            task_file_path = Path(args.task_file)
+            if task_file_path.exists():
+                try:
+                    task_file_path.unlink()
+                    print(f"[CLEANUP] Deleted task file: {args.task_file}", file=sys.stderr, flush=True)
+                except Exception as e:
+                    print(f"[CLEANUP] Warning: Could not delete task file: {e}", file=sys.stderr, flush=True)
+
             return 0
         elif state == DFAState.S_WARNING:
+            # Also clean up on warning (partial success: commit succeeded, push failed)
+            task_file_path = Path(args.task_file)
+            if task_file_path.exists():
+                try:
+                    task_file_path.unlink()
+                    print(f"[CLEANUP] Deleted task file: {args.task_file}", file=sys.stderr, flush=True)
+                except Exception as e:
+                    print(f"[CLEANUP] Warning: Could not delete task file: {e}", file=sys.stderr, flush=True)
             return 0  # commit succeeded, push failed — still "success"
         elif state == DFAState.S_RECOVERED:
             return 1

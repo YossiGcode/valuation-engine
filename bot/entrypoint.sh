@@ -51,10 +51,9 @@ cmd="$cmd --task-file $TASK_FILE"
 cmd="$cmd --run-id $RUN_ID"
 
 # Pass through additional args (--test-mode, --recovery-only, etc.)
-shift
-while [[ $# -gt 0 ]]; do
-    cmd="$cmd $1"
-    shift
+# These args come from docker-compose.yml CMD or docker run
+for arg in "$@"; do
+    cmd="$cmd $arg"
 done
 
 # Run orchestrator
