@@ -25,5 +25,5 @@ RUN chmod +x entrypoint.sh
 RUN mkdir -p /tmp /repo && chmod 777 /tmp /repo
 
 # Default entrypoint (can be overridden)
-ENTRYPOINT ["./entrypoint.sh"]
+ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["--help"]
