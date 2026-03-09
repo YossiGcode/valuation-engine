@@ -38,7 +38,7 @@ services:
     build:
       context: .
       dockerfile: ./bot/Dockerfile
-    restart: unless-stopped
+    restart: "no"
     environment:
       - PYTHONUNBUFFERED=1
       - ORCHESTRATOR_REPO_PATH=/repo
