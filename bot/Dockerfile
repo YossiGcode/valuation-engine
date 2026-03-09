@@ -25,6 +25,6 @@ RUN dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 # Create directories for state files
 RUN mkdir -p /tmp /repo && chmod 777 /tmp /repo
 
-# Enforce absolute path for the entrypoint
+# Default entrypoint (can be overridden)
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD []
+CMD ["--recovery-only"]
