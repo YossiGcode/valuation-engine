@@ -26,4 +26,4 @@ RUN mkdir -p /tmp /repo && chmod 777 /tmp /repo
 
 # Default entrypoint (can be overridden)
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["--help"]
+CMD ["--recovery-only"]
