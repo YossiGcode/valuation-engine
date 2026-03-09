@@ -98,18 +98,6 @@ async def main(args: argparse.Namespace) -> int:
     anchor_path = Path(args.anchor_path)
     lock_path = Path(args.lock_path)
     run_id = args.run_id
-
-    try:
-        with open(args.task_file, "r", encoding="utf-8") as f:
-            task_data = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError) as e:
-        raise ValueError(f"CRITICAL: Task manifest invalid or missing. Failing closed. {e}")
-
-    session_prompt = task_data.get("prompt")
-    if not session_prompt:
-        raise ValueError("CRITICAL: JSON manifest missing 'prompt' key. Failing closed.")
-
-
     shutdown_event = asyncio.Event()
 
     # ── Boot gate ───────────────────────────────────────────────
@@ -128,7 +116,7 @@ async def main(args: argparse.Namespace) -> int:
     if args.recovery_only:
         print(f"\n[RECOVERY VERIFICATION REPORT]", file=sys.stderr, flush=True)
         print(f"  Anchor existed: {recovery_report.get('anchor_existed', False)}", file=sys.stderr, flush=True)
-        
+
         if recovery_report.get('anchor_existed'):
             print(f"  Phase found: {recovery_report.get('phase_found', 'UNKNOWN')}", file=sys.stderr, flush=True)
             print(f"  Clean SHA: {recovery_report.get('clean_sha', 'N/A')}", file=sys.stderr, flush=True)
@@ -136,15 +124,39 @@ async def main(args: argparse.Namespace) -> int:
             print(f"  Killed RUNNING processes: {recovery_report.get('killed_running', 0)}", file=sys.stderr, flush=True)
             print(f"  Killed orphaned processes: {recovery_report.get('killed_orphaned', 0)}", file=sys.stderr, flush=True)
             print(f"  Failed to spawn: {recovery_report.get('failed_to_spawn', 0)}", file=sys.stderr, flush=True)
-            
+
             if recovery_report.get('rollback_executed'):
                 success = recovery_report.get('rollback_success', False)
                 status = "SUCCESS" if success else "FAILED"
                 print(f"  Rollback executed: {status}", file=sys.stderr, flush=True)
         else:
             print(f"  No recovery needed (clean start)", file=sys.stderr, flush=True)
-        
+
         print(f"\n[BOOT] Recovery verification complete. Exiting.", file=sys.stderr, flush=True)
+        singleton_lock.release()
+        return 0
+
+    # ── Lazy task file loading (dormancy mode) ──────────────────
+    task_file_path = Path(args.task_file)
+    if not task_file_path.exists():
+        print(f"[DORMANCY] No task file found at {args.task_file}", file=sys.stderr, flush=True)
+        print(f"[DORMANCY] Environment is healthy. Awaiting task injection.", file=sys.stderr, flush=True)
+        singleton_lock.release()
+        return 0
+
+    try:
+        with open(args.task_file, "r", encoding="utf-8") as f:
+            task_data = json.load(f)
+    except json.JSONDecodeError as e:
+        print(f"[ERROR] Task file JSON invalid: {e}", file=sys.stderr, flush=True)
+        print(f"[ERROR] Entering dormancy until task file is fixed.", file=sys.stderr, flush=True)
+        singleton_lock.release()
+        return 0
+
+    session_prompt = task_data.get("prompt")
+    if not session_prompt:
+        print(f"[ERROR] Task manifest missing 'prompt' key.", file=sys.stderr, flush=True)
+        print(f"[ERROR] Entering dormancy until task file is fixed.", file=sys.stderr, flush=True)
         singleton_lock.release()
         return 0
 
