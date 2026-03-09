@@ -116,8 +116,8 @@ async def main(args: argparse.Namespace) -> int:
     print(f"[BOOT] verify_pristine_and_lock starting", file=sys.stderr, flush=True)
 
     try:
-        clean_sha, singleton_lock = verify_pristine_and_lock(
-            repo_path, lock_path, anchor_path, run_id
+        clean_sha, singleton_lock, recovery_report = verify_pristine_and_lock(
+            repo_path, lock_path, anchor_path, run_id, recovery_only=args.recovery_only
         )
     except FatalStateError as e:
         print(f"[BOOT] FATAL: {e}", file=sys.stderr, flush=True)
@@ -126,7 +126,25 @@ async def main(args: argparse.Namespace) -> int:
     print(f"[BOOT] Clean SHA: {clean_sha[:8]}", file=sys.stderr, flush=True)
 
     if args.recovery_only:
-        print(f"[BOOT] Recovery-only mode. Exiting.", file=sys.stderr, flush=True)
+        print(f"\n[RECOVERY VERIFICATION REPORT]", file=sys.stderr, flush=True)
+        print(f"  Anchor existed: {recovery_report.get('anchor_existed', False)}", file=sys.stderr, flush=True)
+        
+        if recovery_report.get('anchor_existed'):
+            print(f"  Phase found: {recovery_report.get('phase_found', 'UNKNOWN')}", file=sys.stderr, flush=True)
+            print(f"  Clean SHA: {recovery_report.get('clean_sha', 'N/A')}", file=sys.stderr, flush=True)
+            print(f"  Ledger entries: {recovery_report.get('ledger_entries', 0)}", file=sys.stderr, flush=True)
+            print(f"  Killed RUNNING processes: {recovery_report.get('killed_running', 0)}", file=sys.stderr, flush=True)
+            print(f"  Killed orphaned processes: {recovery_report.get('killed_orphaned', 0)}", file=sys.stderr, flush=True)
+            print(f"  Failed to spawn: {recovery_report.get('failed_to_spawn', 0)}", file=sys.stderr, flush=True)
+            
+            if recovery_report.get('rollback_executed'):
+                success = recovery_report.get('rollback_success', False)
+                status = "SUCCESS" if success else "FAILED"
+                print(f"  Rollback executed: {status}", file=sys.stderr, flush=True)
+        else:
+            print(f"  No recovery needed (clean start)", file=sys.stderr, flush=True)
+        
+        print(f"\n[BOOT] Recovery verification complete. Exiting.", file=sys.stderr, flush=True)
         singleton_lock.release()
         return 0
 

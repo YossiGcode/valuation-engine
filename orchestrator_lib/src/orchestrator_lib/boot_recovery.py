@@ -127,22 +127,36 @@ def _kill_pgid_sync(pgid: int, grace_term: float = 5.0, grace_kill: float = 3.0)
 
 # ── Boot Recovery Sweep ────────────────────────────────────────────
 
-def boot_recovery_sweep(anchor_path: Path, run_id: str) -> bool:
+def boot_recovery_sweep(anchor_path: Path, run_id: str) -> tuple[bool, dict]:
     """Reconcile the PID ledger with /proc reality.
 
     For each RUNNING entry: verify ownership, kill if ours, finalize.
     For each INTENT entry: scan /proc for matching spawn, kill if found.
 
-    Returns True if a rollback is required (anchor phase > PRISTINE).
-    Returns False if no anchor exists (clean start).
+    Returns (needs_rollback, recovery_report) where:
+        needs_rollback: True if anchor phase > PRISTINE
+        recovery_report: dict with recovery statistics
 
     Raises FatalStateError on corrupt anchor.
     """
+    report = {
+        "anchor_existed": False,
+        "killed_running": 0,
+        "killed_orphaned": 0,
+        "failed_to_spawn": 0,
+        "phase_found": None,
+        "clean_sha": None,
+        "ledger_entries": 0,
+    }
     if not anchor_path.exists():
-        return False
+        return False, report
 
+    report["anchor_existed"] = True
     anchor = read_anchor(anchor_path)
     ledger = anchor.get("pid_ledger", [])
+    report["ledger_entries"] = len(ledger)
+    report["phase_found"] = anchor.get("phase")
+    report["clean_sha"] = anchor.get("clean_sha")
 
     # ── Phase 1: Reconcile RUNNING entries ──────────────────────
     for entry in ledger:
@@ -161,6 +175,7 @@ def boot_recovery_sweep(anchor_path: Path, run_id: str) -> bool:
         if not _pid_exists(pid):
             # Process is dead — finalize
             finalize_spawn_exit(anchor_path, spawn_id, "KILLED", None)
+            report["killed_running"] += 1
             continue
 
         # Process exists — verify ownership before killing
@@ -173,10 +188,12 @@ def boot_recovery_sweep(anchor_path: Path, run_id: str) -> bool:
                 except ProcessLookupError:
                     pass
             finalize_spawn_exit(anchor_path, spawn_id, "KILLED", None)
+            report["killed_running"] += 1
         else:
             # PID exists but doesn't belong to us — PID was reused.
             # Mark as killed (the original process is long dead).
             finalize_spawn_exit(anchor_path, spawn_id, "KILLED", None)
+            report["killed_running"] += 1
 
     # ── Phase 2: Scan /proc for unbound INTENTS ─────────────────
     intents = {
@@ -207,6 +224,7 @@ def boot_recovery_sweep(anchor_path: Path, run_id: str) -> bool:
                     finalize_spawn_exit(
                         anchor_path, env_spawn_id, "KILLED", None
                     )
+                    report["killed_orphaned"] += 1
             except (ValueError, PermissionError, ProcessLookupError):
                 continue
 
@@ -219,11 +237,13 @@ def boot_recovery_sweep(anchor_path: Path, run_id: str) -> bool:
             finalize_spawn_exit(
                 anchor_path, entry["spawn_id"], "FAILED_TO_SPAWN", None
             )
+            report["failed_to_spawn"] += 1
 
     # ── Decision: Is rollback required? ─────────────────────────
     anchor = read_anchor(anchor_path)
     current_phase_seq = anchor.get("phase_seq", 0)
-    return current_phase_seq > PHASE_ORDER["PRISTINE"]
+    needs_rollback = current_phase_seq > PHASE_ORDER["PRISTINE"]
+    return needs_rollback, report
 
 
 # ── Git Lock Attribution ───────────────────────────────────────────
@@ -377,14 +397,18 @@ def verify_pristine_and_lock(
     lock_path: Path,
     anchor_path: Path,
     run_id: str,
-) -> tuple[str, SingletonLock]:
+    recovery_only: bool = False,
+) -> tuple[str, SingletonLock, dict]:
     """The absolute gatekeeper. Call this before any session.
 
     1. Acquires singleton lock (prevents dual instances).
     2. Runs boot recovery sweep (kills orphans, reconciles ledger).
     3. If prior session was interrupted, rolls back and cleans locks.
     4. Verifies repo is clean.
-    5. Returns (clean_sha, singleton_lock).
+    5. Returns (clean_sha, singleton_lock, recovery_report).
+
+    Args:
+        recovery_only: If True, provides detailed recovery reporting.
 
     Raises FatalStateError if any step fails.
     """
@@ -396,7 +420,7 @@ def verify_pristine_and_lock(
 
     try:
         # ── 2. Boot recovery sweep ──────────────────────────────
-        needs_rollback = boot_recovery_sweep(anchor_path, run_id)
+        needs_rollback, recovery_report = boot_recovery_sweep(anchor_path, run_id)
 
         # ── 3. Forced recovery if interrupted ───────────────────
         if needs_rollback:
@@ -426,6 +450,11 @@ def verify_pristine_and_lock(
 
             # Clean up anchor after successful recovery
             remove_anchor(anchor_path)
+            recovery_report["rollback_executed"] = True
+            recovery_report["rollback_success"] = True
+        else:
+            recovery_report["rollback_executed"] = True
+            recovery_report["rollback_success"] = False
 
         # ── 4. Verify clean state ───────────────────────────────
         sterile_env = os.environ.copy()
@@ -460,7 +489,7 @@ def verify_pristine_and_lock(
                 f"Failed to capture clean SHA: {sha_result.stderr.strip()}"
             )
 
-        return sha, lock
+        return sha, lock, recovery_report
 
     except Exception:
         lock.release()

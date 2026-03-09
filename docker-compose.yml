@@ -12,7 +12,9 @@ services:
         condition: service_healthy
 
   bot:
-    build: bot
+    build:
+      context: .
+      dockerfile: bot/Dockerfile
     restart: unless-stopped
     env_file: .env
     environment:
