@@ -55,6 +55,7 @@ services:
     working_dir: /repo
     # Orchestrator bot: triggered externally (cron/webhook) or via docker-compose run
     # Requires TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env for approval workflow
+      GITHUB_TOKEN: ${GITHUB_TOKEN}
 
 volumes:
   redis_data:
