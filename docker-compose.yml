@@ -34,6 +34,28 @@ services:
     depends_on:
       - backend
 
+  bot:
+    build:
+      context: .
+      dockerfile: ./bot/Dockerfile
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ORCHESTRATOR_REPO_PATH=/repo
+      - ORCHESTRATOR_ANCHOR_PATH=/tmp/anchor.json
+      - ORCHESTRATOR_LOCK_PATH=/tmp/orchestrator.lock
+      - ORCHESTRATOR_TASK_FILE=/tmp/task.json
+    env_file:
+      - .env
+    depends_on:
+      - backend
+    volumes:
+      - .:/repo
+      - /tmp:/tmp
+    working_dir: /repo
+    # Orchestrator bot: triggered externally (cron/webhook) or via docker-compose run
+    # Requires TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env for approval workflow
+
 volumes:
   redis_data:
     driver: local
