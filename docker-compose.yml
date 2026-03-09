@@ -1,62 +1,57 @@
-version: '3.8'
-
 services:
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
-    environment:
-      - LOG_LEVEL=INFO
-    env_file:
-      - .env
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-    depends_on:
-      - redis
+    build: backend
+    restart: unless-stopped
+    env_file: .env
     volumes:
-      - ./backend:/app
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
-
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    ports:
-      - "3000:80"
+      - .:/repo
+    networks:
+      - orchestrator-net
     depends_on:
-      - backend
+      redis:
+        condition: service_healthy
 
   bot:
-    build:
-      context: .
-      dockerfile: ./bot/Dockerfile
-    restart: "no"
+    build: bot
+    restart: unless-stopped
+    env_file: .env
     environment:
-      - PYTHONUNBUFFERED=1
-      - ORCHESTRATOR_REPO_PATH=/repo
-      - ORCHESTRATOR_ANCHOR_PATH=/tmp/anchor.json
-      - ORCHESTRATOR_LOCK_PATH=/tmp/orchestrator.lock
-      - ORCHESTRATOR_TASK_FILE=/tmp/task.json
-    env_file:
-      - .env
-    depends_on:
-      - backend
+      ORCHESTRATOR_TASK_FILE: /tmp/recovery-task.json
+      ORCHESTRATOR_REPO_PATH: /repo
+      ORCHESTRATOR_ANCHOR_PATH: /tmp/anchor.json
+      ORCHESTRATOR_LOCK_PATH: /tmp/orchestrator.lock
+      ORCHESTRATOR_RUN_ID: prod-live
     volumes:
       - .:/repo
       - /tmp:/tmp
-    working_dir: /repo
-    # Orchestrator bot: triggered externally (cron/webhook) or via docker-compose run
-    # Requires TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env for approval workflow
-      GITHUB_TOKEN: ${GITHUB_TOKEN}
+    networks:
+      - orchestrator-net
+    healthcheck:
+      test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    networks:
+      - orchestrator-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  orchestrator-net:
+    driver: bridge
 
 volumes:
-  redis_data:
-    driver: local
+  redis-data:
