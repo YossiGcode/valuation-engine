@@ -96,6 +96,91 @@ async def get_financials(ticker: str, fiscal_year: int = 2024):
     return await get_normalized_financials(ticker, fiscal_year)
 
 
+
+
+async def _fetch_market_price(ticker: str) -> Optional[float]:
+    """
+    Fetch current market price from Yahoo Finance v8 chart endpoint.
+    No auth required. Falls back to None on any failure.
+
+    Args:
+        ticker: Stock ticker symbol (uppercase)
+
+    Returns:
+        Current price as float, or None if fetch fails
+    """
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=1d"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get(url, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Accept": "application/json"
+            })
+            data = r.json()
+            return float(data["chart"]["result"][0]["meta"]["regularMarketPrice"])
+    except Exception:
+        return None
+
+
+# ── Multi-Scenario DCF (exact path BEFORE parametric /{ticker}) ────────────────
+
+@router.post("/dcf/scenarios")
+async def run_multi_scenario_dcf(payload: DCFPayload):
+    """
+    Run base / bull / bear DCF scenarios for a single ticker.
+
+    Each scenario independently controls four levers:
+      - revenue_growth_rate  : near-term annual top-line growth
+      - wacc                 : discount rate
+      - terminal_growth_rate : Gordon Growth perpetuity rate
+      - target_ebit_margin   : Year-5 margin target (linearly interpolated from history)
+
+    All other cost-structure parameters (tax rate, D&A, CapEx, NWC) are held
+    constant at engine defaults so cross-scenario variance is cleanly isolated.
+
+    Terminal value formula (Gordon Growth):
+        TV  = FCF_5 * (1 + g) / (WACC - g)
+        PV(TV) = TV / (1 + WACC)^5
+
+    Args:
+        payload: DCFPayload — ticker + base_case, bull_case, bear_case
+
+    Returns:
+        {"ticker": str, "base": dict, "bull": dict, "bear": dict}
+
+    Raises:
+        HTTPException 400: EDGAR fetch failure
+        HTTPException 422: Fatal gap or WACC <= terminal_growth_rate
+        HTTPException 500: Unexpected engine failure
+    """
+    ticker = payload.ticker.upper()
+
+    # Normalize once — I/O is expensive; all three scenarios share the same base year
+    historical_data = await get_normalized_financials(ticker)
+
+    scenarios = {
+        "base": payload.base_case,
+        "bull": payload.bull_case,
+        "bear": payload.bear_case,
+    }
+
+    results = {}
+    for label, scenario in scenarios.items():
+        try:
+            results[label] = await asyncio.to_thread(
+                _run_scenario, historical_data, scenario, label
+            )
+        except ValueError as ve:
+            raise HTTPException(status_code=422, detail=str(ve))
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Scenario engine failed for {ticker} [{label}]: {e}"
+            )
+
+    return {"ticker": ticker, **results}
+
+
 @router.post("/dcf/{ticker}", response_model=DCFOutput)
 async def run_dcf(ticker: str, assumptions: DCFAssumptions, fiscal_year: int = 2024):
     """
@@ -128,30 +213,6 @@ async def run_dcf(ticker: str, assumptions: DCFAssumptions, fiscal_year: int = 2
             status_code=500,
             detail=f"DCF engine failed for {ticker}: {e}"
         )
-
-
-async def _fetch_market_price(ticker: str) -> Optional[float]:
-    """
-    Fetch current market price from Yahoo Finance v8 chart endpoint.
-    No auth required. Falls back to None on any failure.
-
-    Args:
-        ticker: Stock ticker symbol (uppercase)
-
-    Returns:
-        Current price as float, or None if fetch fails
-    """
-    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=1d"
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            r = await client.get(url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                "Accept": "application/json"
-            })
-            data = r.json()
-            return float(data["chart"]["result"][0]["meta"]["regularMarketPrice"])
-    except Exception:
-        return None
 
 
 @router.get("/seed-assumptions/{ticker}", response_model=SeedAssumptionsResponse)
@@ -494,60 +555,3 @@ def _run_scenario(historical_data, scenario: ScenarioAssumptions, label: str) ->
             "nwc_pct_revenue": _DEFAULT_NWC_PCT_REVENUE,
         }
     }
-
-
-@router.post("/dcf/scenarios")
-async def run_multi_scenario_dcf(payload: DCFPayload):
-    """
-    Run base / bull / bear DCF scenarios for a single ticker.
-
-    Each scenario independently controls four levers:
-      - revenue_growth_rate  : near-term annual top-line growth
-      - wacc                 : discount rate
-      - terminal_growth_rate : Gordon Growth perpetuity rate
-      - target_ebit_margin   : Year-5 margin target (linearly interpolated from history)
-
-    All other cost-structure parameters (tax rate, D&A, CapEx, NWC) are held
-    constant at engine defaults so cross-scenario variance is cleanly isolated.
-
-    Terminal value formula (Gordon Growth):
-        TV  = FCF_5 * (1 + g) / (WACC - g)
-        PV(TV) = TV / (1 + WACC)^5
-
-    Args:
-        payload: DCFPayload — ticker + base_case, bull_case, bear_case
-
-    Returns:
-        {"ticker": str, "base": dict, "bull": dict, "bear": dict}
-
-    Raises:
-        HTTPException 400: EDGAR fetch failure
-        HTTPException 422: Fatal gap or WACC <= terminal_growth_rate
-        HTTPException 500: Unexpected engine failure
-    """
-    ticker = payload.ticker.upper()
-
-    # Normalize once — I/O is expensive; all three scenarios share the same base year
-    historical_data = await get_normalized_financials(ticker)
-
-    scenarios = {
-        "base": payload.base_case,
-        "bull": payload.bull_case,
-        "bear": payload.bear_case,
-    }
-
-    results = {}
-    for label, scenario in scenarios.items():
-        try:
-            results[label] = await asyncio.to_thread(
-                _run_scenario, historical_data, scenario, label
-            )
-        except ValueError as ve:
-            raise HTTPException(status_code=422, detail=str(ve))
-        except Exception as e:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Scenario engine failed for {ticker} [{label}]: {e}"
-            )
-
-    return {"ticker": ticker, **results}
