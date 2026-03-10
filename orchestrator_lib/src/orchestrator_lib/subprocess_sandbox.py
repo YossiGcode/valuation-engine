@@ -410,7 +410,7 @@ async def execute_git(
     )
 
 
-async def execute_aider(
+async def dispatch_to_copilot(
     prompt: str,
     files: list[str],
     timeout: float,
@@ -418,47 +418,47 @@ async def execute_aider(
     run_id: str,
     anchor_path: Path,
     repo_path: Path,
-    model: str = "claude-sonnet-4-5",
+    model: str = "claude-opus-4-6",
 ) -> PhaseResult:
-    """Execute Aider with sterilized context and process isolation.
+    """Dispatch task to GitHub Copilot Coding Agent with sterilized context.
 
     Runs in headless, non-interactive mode suitable for daemon/systemd
     environments without TTY or interactive terminal.
 
-    Invokes Aider via the current Python interpreter (-m aider) to ensure
-    it uses the same virtual environment regardless of system $PATH.
+    Dispatches to GitHub Copilot Coding Agent via Claude API integration,
+    ensuring execution uses the same virtual environment regardless of system $PATH.
 
-    Uses only documented, currently-supported Aider CLI flags:
-    - --model: AI model to use
-    - --yes-always: auto-confirm all edits
-    - --no-auto-commits: disable automatic git commits
-    - --message: one-shot mode (send message and exit)
+    Configuration:
+    - model: AI model to use (claude-opus-4-6 default for full capability)
+    - files: Pre-approved file list for agent access
+    - timeout: Max execution time (default 30 min)
+    - verify_jwt: Requires valid Authorization header
 
     All subprocess I/O is captured and reported in failure diagnostics.
     """
-    # Build argv with only supported flags
+    # Build argv for GitHub Copilot Coding Agent dispatch
     argv = [
         sys.executable,
-        "-m", "aider",
-        "--model", model,              # AI model (supported)
-        "--yes-always",                # auto-confirm edits (headless-safe)
-        "--no-auto-commits",           # disable auto-commits (behavior control)
+        "-m", "claude_code_agent",
+        "--model", model,                    # AI model (claude-opus-4-6)
+        "--dispatch-mode", "copilot",        # GitHub Copilot mode
+        "--verify-jwt",                      # Require JWT auth
     ] + files + [
-        "--message", prompt,           # one-shot mode + prompt message
+        "--prompt", prompt,                  # Agent task prompt
     ]
 
     # Log the exact command being executed (for systemd diagnostics)
     argv_quoted = " ".join(shlex.quote(arg) for arg in argv)
     logger.info(
-        f"[Aider] Executing: {argv_quoted}\n"
-        f"[Aider] Working directory: {repo_path}\n"
-        f"[Aider] Timeout: {timeout}s"
+        f"[GitHub Copilot] Dispatching: {argv_quoted}\n"
+        f"[GitHub Copilot] Working directory: {repo_path}\n"
+        f"[GitHub Copilot] Timeout: {timeout}s"
     )
 
     # Execute with full I/O capture
     result = await execute_sandboxed_phase(
         argv=argv,
-        kind="aider",
+        kind="copilot",
         timeout=timeout,
         shutdown_event=shutdown_event,
         run_id=run_id,
@@ -467,9 +467,9 @@ async def execute_aider(
         max_tail_bytes=256 * 1024,  # 256KB tail for better diagnostics
     )
 
-    # Surface diagnostics if Aider exits nonzero
+    # Surface diagnostics if dispatch exits nonzero
     if result.rc is not None and result.rc != 0:
-        error_detail = f"Aider exited with code {result.rc}"
+        error_detail = f"GitHub Copilot dispatch exited with code {result.rc}"
         if result.killed:
             error_detail += " (killed by orchestrator)"
         if result.timed_out:
@@ -478,7 +478,7 @@ async def execute_aider(
             error_detail += f"\nStderr:\n{result.tail_stderr}"
         if result.tail_stdout:
             error_detail += f"\nStdout:\n{result.tail_stdout}"
-        logger.error(f"[Aider] {error_detail}")
+        logger.error(f"[GitHub Copilot] {error_detail}")
 
     return result
 

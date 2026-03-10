@@ -33,7 +33,7 @@ from .subprocess_sandbox import (
     PhaseResult,
     execute_sandboxed_phase,
     execute_git,
-    execute_aider,
+    dispatch_to_copilot,
     execute_verification,
 )
 from .boot_recovery import (
@@ -208,9 +208,9 @@ async def run_session_dfa(ctx: SessionContext) -> DFAState:
         state = DFAState.S_PROCESSING
 
         if ctx.shutdown_event.is_set():
-            raise SessionAbort(SessionAbortReason.SHUTDOWN, "Before Aider")
+            raise SessionAbort(SessionAbortReason.SHUTDOWN, "Before GitHub Copilot dispatch")
 
-        aider_result = await execute_aider(
+        copilot_result = await dispatch_to_copilot(
             prompt=ctx.prompt,
             files=ctx.files,
             timeout=ctx.aider_timeout,
@@ -220,14 +220,14 @@ async def run_session_dfa(ctx: SessionContext) -> DFAState:
             repo_path=ctx.repo_path,
         )
 
-        if aider_result.shutdown_requested:
-            raise SessionAbort(SessionAbortReason.SHUTDOWN, "During Aider")
-        if aider_result.timed_out:
-            raise SessionAbort(SessionAbortReason.TIMEOUT, "Aider timed out")
-        if aider_result.rc != 0:
+        if copilot_result.shutdown_requested:
+            raise SessionAbort(SessionAbortReason.SHUTDOWN, "During GitHub Copilot dispatch")
+        if copilot_result.timed_out:
+            raise SessionAbort(SessionAbortReason.TIMEOUT, "GitHub Copilot dispatch timed out")
+        if copilot_result.rc != 0:
             raise SessionAbort(
                 SessionAbortReason.STEP_FAIL,
-                f"Aider exit {aider_result.rc}"
+                f"GitHub Copilot dispatch exit {copilot_result.rc}"
             )
 
         # Verification suite — stop on first failure

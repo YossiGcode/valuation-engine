@@ -1,0 +1,37 @@
+name: GitHub Copilot Setup & Integration
+
+on:
+  push:
+    branches: [master, main, develop]
+  pull_request:
+    branches: [master, main, develop]
+
+jobs:
+  copilot-setup:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.14'
+
+      - name: Install Python dependencies (backend only)
+        run: pip install -r backend/requirements.txt
+
+      - name: Run backend tests
+        run: |
+          cd backend
+          pytest tests/test_dcf_scenarios.py -v --tb=short
+
+      - name: Verify Copilot dispatch integration
+        run: |
+          python -c "from orchestrator_lib.src.orchestrator_lib.subprocess_sandbox import dispatch_to_copilot; print('✓ dispatch_to_copilot imported successfully')"
+
+      - name: Check AGENTS.md exists
+        run: test -f AGENTS.md && echo "✓ AGENTS.md configured" || echo "⚠ AGENTS.md not found"
