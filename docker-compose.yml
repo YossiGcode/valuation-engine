@@ -42,13 +42,40 @@ services:
       - /tmp:/tmp
     networks:
       - orchestrator-net
-    entrypoint: ["python", "-u", "/app/worker_loop.py"]
-    command: []
+    entrypoint: ["/app/entrypoint.sh"]
+    command: ["--test-mode"]
     healthcheck:
       test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
       interval: 30s
       timeout: 10s
       retries: 3
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  copilot_worker:
+    build:
+      context: .
+      dockerfile: bot/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ORCHESTRATOR_TASK_FILE: /tmp/recovery-task.json
+      ORCHESTRATOR_REPO_PATH: /repo
+      ORCHESTRATOR_ANCHOR_PATH: /tmp/anchor.json
+      ORCHESTRATOR_LOCK_PATH: /tmp/orchestrator.lock
+      ORCHESTRATOR_RUN_ID: prod-live
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    volumes:
+      - .:/repo
+      - /tmp:/tmp
+    networks:
+      - orchestrator-net
+    entrypoint: ["python", "-u", "/app/worker_loop.py"]
+    command: []
     depends_on:
       backend:
         condition: service_started
