@@ -5,7 +5,7 @@
 set -e
 
 # If --help is passed, show usage
-if [[ "$1" == "--help" ]] || [[ $# -eq 0 ]]; then
+if [[ "$1" == "--help" ]]; then
     cat << 'HELP'
 Orchestrator Bot - Crash-resilient DFA orchestrator with Telegram approval
 
