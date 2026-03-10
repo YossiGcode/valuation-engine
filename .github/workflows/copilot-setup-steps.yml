@@ -1,13 +1,13 @@
 name: GitHub Copilot Setup & Integration
 
 on:
+  workflow_dispatch:
   push:
-    branches: [master, main, develop]
-  pull_request:
-    branches: [master, main, develop]
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
 
 jobs:
-  copilot-setup:
+  copilot-setup-steps:
     runs-on: ubuntu-latest
 
     steps:
@@ -17,7 +17,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.14'
 
@@ -26,12 +26,9 @@ jobs:
 
       - name: Run backend tests
         run: |
-          cd backend
-          pytest tests/test_dcf_scenarios.py -v --tb=short
-
-      - name: Verify Copilot dispatch integration
-        run: |
-          python -c "from orchestrator_lib.src.orchestrator_lib.subprocess_sandbox import dispatch_to_copilot; print('✓ dispatch_to_copilot imported successfully')"
+          python -m pytest backend/tests/test_dcf_scenarios.py -v --tb=short
+        env:
+          PYTHONPATH: ${{ github.workspace }}
 
       - name: Check AGENTS.md exists
         run: test -f AGENTS.md && echo "✓ AGENTS.md configured" || echo "⚠ AGENTS.md not found"
