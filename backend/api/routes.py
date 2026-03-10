@@ -10,9 +10,21 @@ from schemas.financials import (
 from data.ingestion import fetch_as_reported, get_cik_from_ticker
 from data.normalization import normalize_raw_filing
 from models.engine import calculate_dcf
+from models import DCFPayload, ScenarioAssumptions
 
 
 router = APIRouter()
+
+
+# ── Multi-Scenario DCF defaults ───────────────────────────────────────────────
+# These cost-structure assumptions are held constant across all scenarios so
+# that scenario variance is driven exclusively by the four analyst levers in
+# ScenarioAssumptions: revenue_growth_rate, wacc, terminal_growth_rate,
+# and target_ebit_margin.
+_DEFAULT_TAX_RATE = 0.21              # US statutory corporate rate
+_DEFAULT_DNA_PCT_REVENUE = 0.030      # D&A as % of revenue (non-cash add-back)
+_DEFAULT_CAPEX_PCT_REVENUE = 0.030    # Maintenance + growth CapEx as % of revenue
+_DEFAULT_NWC_PCT_REVENUE = 0.010      # Change in NWC as % of revenue
 
 
 async def get_normalized_financials(ticker: str, fiscal_year: int = 2024) -> FinancialStatement:
@@ -327,3 +339,215 @@ async def get_comps(ticker: str, fiscal_year: int = 2024):
         dcf_implied_ev_revenue=dcf_implied_ev_revenue,
         dcf_implied_pe=dcf_implied_pe,
     )
+
+
+# ── Multi-Scenario DCF ────────────────────────────────────────────────────────
+
+def _run_scenario(historical_data, scenario: ScenarioAssumptions, label: str) -> dict:
+    """
+    Execute a single 5-year UFCF DCF for one scenario assumption set.
+
+    EBIT margin is linearly interpolated from the historical base-year margin
+    to scenario.target_ebit_margin over the 5 projected years, so each
+    scenario can encode a distinct expansion or compression path.
+
+    Terminal value uses the Gordon Growth Model:
+        TV = FCF_5 * (1 + g) / (WACC - g)
+
+    All intermediate values are returned for full auditability.
+
+    Args:
+        historical_data : Normalized FinancialStatement (base year)
+        scenario        : ScenarioAssumptions (4 levers)
+        label           : Scenario label used in error messages ("base" / "bull" / "bear")
+
+    Returns:
+        dict with projected_fcfs, pv_fcfs, terminal_value, discounted_tv,
+        enterprise_value, equity_value, implied_share_price, tv_pct_of_ev,
+        and a full assumptions_used echo.
+
+    Raises:
+        ValueError: Revenue or EBIT missing, or WACC <= terminal_growth_rate.
+    """
+    metrics = historical_data.metrics
+
+    # ── Guard: fatal gaps ────────────────────────────────────────────────────
+    if "Revenue" not in metrics:
+        raise ValueError(f"[{label}] Fatal: 'Revenue' missing — cannot project without top-line.")
+    if "OperatingIncome_EBIT" not in metrics:
+        raise ValueError(f"[{label}] Fatal: 'OperatingIncome_EBIT' missing — cannot seed EBIT margin.")
+
+    # ── Base-year anchors ────────────────────────────────────────────────────
+    base_revenue = metrics["Revenue"].value
+    base_ebit = metrics["OperatingIncome_EBIT"].value
+    base_ebit_margin = base_ebit / base_revenue   # historical seed; Year 0 anchor
+
+    # Optional equity bridge inputs (zero-safe defaults)
+    def _mv(key: str) -> float:
+        m = metrics.get(key)
+        return m.value if m else 0.0
+
+    cash = _mv("Cash") + _mv("ShortTermInvestments")
+    total_debt = _mv("ShortTermDebt") + _mv("LongTermDebt")
+    shares = _mv("SharesOutstanding")   # 0 means not available
+
+    # ── 5-Year UFCF Projection ───────────────────────────────────────────────
+    projected_fcfs = []   # nominal FCF per year
+    pv_fcfs = []          # present value of each FCF
+    prev_revenue = base_revenue
+
+    for t in range(1, 6):
+        # Revenue compounds from the PRIOR year — correct sequential compounding
+        projected_revenue = prev_revenue * (1 + scenario.revenue_growth_rate)
+        prev_revenue = projected_revenue
+
+        # EBIT margin: linear interpolation from historical base to target over 5 years.
+        # At t=1 the margin has moved 1/5 of the way; at t=5 it equals target exactly.
+        #   margin_t = base + (target - base) * (t / 5)
+        year_ebit_margin = (
+            base_ebit_margin
+            + (scenario.target_ebit_margin - base_ebit_margin) * (t / 5)
+        )
+
+        projected_ebit = projected_revenue * year_ebit_margin
+        nopat = projected_ebit * (1 - _DEFAULT_TAX_RATE)
+
+        # UFCF = NOPAT + D&A - CapEx - ΔNWC
+        dna = projected_revenue * _DEFAULT_DNA_PCT_REVENUE
+        capex = projected_revenue * _DEFAULT_CAPEX_PCT_REVENUE
+        delta_nwc = projected_revenue * _DEFAULT_NWC_PCT_REVENUE
+        fcf = nopat + dna - capex - delta_nwc
+
+        # Discount each FCF to present value
+        pv_fcf = fcf / (1 + scenario.wacc) ** t
+
+        projected_fcfs.append(round(fcf, 2))
+        pv_fcfs.append(round(pv_fcf, 2))
+
+    # ── Gordon Growth Terminal Value — step-by-step ──────────────────────────
+    #
+    # The Gordon Growth Model values a business as a growing perpetuity
+    # beginning the year AFTER the explicit projection period ends.
+    #
+    # Step 1 — Identify the final-year FCF as the perpetuity base.
+    #           Year 5 FCF represents the business at steady-state after
+    #           the high-growth and margin-transition phases have resolved.
+    fcf_year5 = projected_fcfs[-1]
+    #
+    # Step 2 — Grow Year 5 FCF by the terminal growth rate (g) to derive
+    #           Year 6 FCF — the first cash flow of the perpetuity.
+    #           FCF_6 = FCF_5 * (1 + g)
+    fcf_year6 = fcf_year5 * (1 + scenario.terminal_growth_rate)
+    #
+    # Step 3 — Apply the Gordon Growth formula:
+    #           TV = FCF_6 / (WACC - g)
+    #
+    #           A perpetuity growing at 'g' forever, discounted at 'WACC',
+    #           collapses to this single fraction. WACC must strictly
+    #           exceed g — otherwise the denominator is zero or negative.
+    tv_denominator = scenario.wacc - scenario.terminal_growth_rate
+    if tv_denominator <= 0:
+        raise ValueError(
+            f"[{label}] WACC ({scenario.wacc:.3f}) must exceed terminal_growth_rate "
+            f"({scenario.terminal_growth_rate:.3f}). Cannot compute terminal value."
+        )
+    terminal_value = fcf_year6 / tv_denominator
+    #
+    # Step 4 — Discount the terminal value back to the present.
+    #           TV sits at the END of Year 5, so we apply a (1+WACC)^5 factor.
+    #           PV(TV) = TV / (1 + WACC)^5
+    discounted_tv = terminal_value / (1 + scenario.wacc) ** 5
+
+    # ── Enterprise & Equity Value ────────────────────────────────────────────
+    # EV = Σ PV(FCF_t) + PV(TV)
+    enterprise_value = sum(pv_fcfs) + discounted_tv
+
+    # Equity Value = EV - Net Debt   (Net Debt = Total Debt - Cash)
+    net_debt = total_debt - cash
+    equity_value = enterprise_value - net_debt
+
+    # Graceful degradation: implied_share_price is null when shares unavailable
+    implied_share_price = (equity_value / shares) if shares > 0 else None
+
+    tv_pct_of_ev = round(discounted_tv / enterprise_value * 100, 1) if enterprise_value else None
+
+    return {
+        "projected_fcfs": projected_fcfs,
+        "pv_fcfs": pv_fcfs,
+        "sum_pv_fcfs": round(sum(pv_fcfs), 2),
+        "terminal_value": round(terminal_value, 2),
+        "discounted_tv": round(discounted_tv, 2),
+        "tv_pct_of_ev": tv_pct_of_ev,
+        "enterprise_value": round(enterprise_value, 2),
+        "net_debt": round(net_debt, 2),
+        "equity_value": round(equity_value, 2),
+        "implied_share_price": round(implied_share_price, 2) if implied_share_price else None,
+        "assumptions_used": {
+            "revenue_growth_rate": scenario.revenue_growth_rate,
+            "wacc": scenario.wacc,
+            "terminal_growth_rate": scenario.terminal_growth_rate,
+            "target_ebit_margin": scenario.target_ebit_margin,
+            "base_ebit_margin_seeded": round(base_ebit_margin, 4),
+            "tax_rate": _DEFAULT_TAX_RATE,
+            "dna_pct_revenue": _DEFAULT_DNA_PCT_REVENUE,
+            "capex_pct_revenue": _DEFAULT_CAPEX_PCT_REVENUE,
+            "nwc_pct_revenue": _DEFAULT_NWC_PCT_REVENUE,
+        }
+    }
+
+
+@router.post("/dcf/scenarios")
+async def run_multi_scenario_dcf(payload: DCFPayload):
+    """
+    Run base / bull / bear DCF scenarios for a single ticker.
+
+    Each scenario independently controls four levers:
+      - revenue_growth_rate  : near-term annual top-line growth
+      - wacc                 : discount rate
+      - terminal_growth_rate : Gordon Growth perpetuity rate
+      - target_ebit_margin   : Year-5 margin target (linearly interpolated from history)
+
+    All other cost-structure parameters (tax rate, D&A, CapEx, NWC) are held
+    constant at engine defaults so cross-scenario variance is cleanly isolated.
+
+    Terminal value formula (Gordon Growth):
+        TV  = FCF_5 * (1 + g) / (WACC - g)
+        PV(TV) = TV / (1 + WACC)^5
+
+    Args:
+        payload: DCFPayload — ticker + base_case, bull_case, bear_case
+
+    Returns:
+        {"ticker": str, "base": dict, "bull": dict, "bear": dict}
+
+    Raises:
+        HTTPException 400: EDGAR fetch failure
+        HTTPException 422: Fatal gap or WACC <= terminal_growth_rate
+        HTTPException 500: Unexpected engine failure
+    """
+    ticker = payload.ticker.upper()
+
+    # Normalize once — I/O is expensive; all three scenarios share the same base year
+    historical_data = await get_normalized_financials(ticker)
+
+    scenarios = {
+        "base": payload.base_case,
+        "bull": payload.bull_case,
+        "bear": payload.bear_case,
+    }
+
+    results = {}
+    for label, scenario in scenarios.items():
+        try:
+            results[label] = await asyncio.to_thread(
+                _run_scenario, historical_data, scenario, label
+            )
+        except ValueError as ve:
+            raise HTTPException(status_code=422, detail=str(ve))
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Scenario engine failed for {ticker} [{label}]: {e}"
+            )
+
+    return {"ticker": ticker, **results}
