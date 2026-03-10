@@ -27,7 +27,7 @@ services:
     build:
       context: .
       dockerfile: bot/Dockerfile
-    restart: unless-stopped
+    restart: on-failure
     env_file: .env
     environment:
       ORCHESTRATOR_TASK_FILE: /tmp/recovery-task.json
@@ -43,7 +43,7 @@ services:
     networks:
       - orchestrator-net
     entrypoint: ["/app/entrypoint.sh"]
-    command: ["--recovery-only"]
+    command: []
     healthcheck:
       test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
       interval: 30s
@@ -72,6 +72,7 @@ services:
     volumes:
       - .:/repo
       - /tmp:/tmp
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - orchestrator-net
     entrypoint: ["python", "-u", "/app/worker_loop.py"]
