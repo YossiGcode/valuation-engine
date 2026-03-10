@@ -43,7 +43,7 @@ services:
     networks:
       - orchestrator-net
     entrypoint: ["/app/entrypoint.sh"]
-    command: ["--test-mode"]
+    command: ["--recovery-only"]
     healthcheck:
       test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
       interval: 30s
