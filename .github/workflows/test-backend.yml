@@ -30,12 +30,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-        working-directory: backend
 
       - name: Run pytest suite
         run: |
-          python -m pytest tests/ -v --tb=short
-        working-directory: backend
+          python -m pytest backend/tests/ -v --tb=short
+        env:
+          PYTHONPATH: ${{ github.workspace }}
 
       - name: Upload test results
         if: always()

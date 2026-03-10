@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     Application configuration loaded from environment variables (.env file).
     """
 
-    FMP_API_KEY: str
+    FMP_API_KEY: str | None = None
     FMP_BASE_URL: str = "https://financialmodelingprep.com/api/v3"
     EDGAR_BASE_URL: str = "https://data.sec.gov"
     CACHE_TTL_SECONDS: int = 86400

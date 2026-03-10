@@ -26,10 +26,9 @@ jobs:
 
       - name: Run backend tests
         run: |
-          cd backend
-          python -m pytest tests/test_dcf_scenarios.py -v --tb=short
+          python -m pytest backend/tests/test_dcf_scenarios.py -v --tb=short
         env:
-          PYTHONPATH: .
+          PYTHONPATH: ${{ github.workspace }}
 
       - name: Check AGENTS.md exists
         run: test -f AGENTS.md && echo "✓ AGENTS.md configured" || echo "⚠ AGENTS.md not found"
