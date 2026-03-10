@@ -35,7 +35,7 @@ RUN mkdir -p /tmp /repo && chmod 777 /tmp /repo
 
 # Default entrypoint (can be overridden)
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD []
+CMD ["--recovery-only"]
 
 # Fix git safe.directory (runs as root)
 RUN git config --global --add safe.directory /repo

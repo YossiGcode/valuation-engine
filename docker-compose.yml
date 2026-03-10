@@ -35,11 +35,14 @@ services:
       ORCHESTRATOR_ANCHOR_PATH: /tmp/anchor.json
       ORCHESTRATOR_LOCK_PATH: /tmp/orchestrator.lock
       ORCHESTRATOR_RUN_ID: prod-live
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     volumes:
       - .:/repo
       - /tmp:/tmp
     networks:
       - orchestrator-net
+    command: ["python", "worker_loop.py"]
     healthcheck:
       test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
       interval: 30s
