@@ -26,6 +26,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY orchestrator_lib/ ./orchestrator_lib/
 RUN cd orchestrator_lib && pip install --no-cache-dir -e . && cd ..
 
+# Copy worker loop script
+COPY worker_loop.py /app/worker_loop.py
+
 # Copy entrypoint script, fix line endings, and make executable
 COPY bot/entrypoint.sh /app/entrypoint.sh
 RUN dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh
