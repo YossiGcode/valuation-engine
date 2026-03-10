@@ -1,0 +1,25 @@
+=== TEST 1: GET /health ===
+  Status: 200
+  Body: {'status': 'ok', 'version': '0.1.0'}
+  PASS: /health returned 200 with status=ok
+
+=== TEST 2: GET /api/v1/financials/AAPL?fiscal_year=2024 ===
+  Status: 200
+  Period: FY2024
+  Period type: annual
+  Metrics count: 45
+  Revenue: $391,035,000,000
+  EBIT: $123,216,000,000
+  PASS: /api/v1/financials/AAPL returned 200 with valid FinancialStatement
+
+=== TEST 3: POST /api/v1/dcf/AAPL?fiscal_year=2024 (wacc=0.075) ===
+  Status: 200
+  Enterprise Value:    $        2,003,697,054,026
+  Equity Value:        $        1,962,668,054,026
+  Implied Share Price: $                   129.09
+  TV Multiple:                              20.5x
+  Projected Statements: 5 years
+  PASS: /api/v1/dcf/AAPL returned 200 with valid DCFOutput
+
+=== ALL CURL TESTS COMPLETE ===
+Exit: 0 

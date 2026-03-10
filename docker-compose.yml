@@ -1,0 +1,71 @@
+services:
+  backend:
+    build: backend
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - .:/repo
+    networks:
+      - orchestrator-net
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    image: orchestrator-test-copy-frontend
+    ports:
+      - "80:80"
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - orchestrator-net
+
+  bot:
+    build:
+      context: .
+      dockerfile: bot/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ORCHESTRATOR_TASK_FILE: /tmp/recovery-task.json
+      ORCHESTRATOR_REPO_PATH: /repo
+      ORCHESTRATOR_ANCHOR_PATH: /tmp/anchor.json
+      ORCHESTRATOR_LOCK_PATH: /tmp/orchestrator.lock
+      ORCHESTRATOR_RUN_ID: prod-live
+    volumes:
+      - .:/repo
+      - /tmp:/tmp
+    networks:
+      - orchestrator-net
+    healthcheck:
+      test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    networks:
+      - orchestrator-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  orchestrator-net:
+    driver: bridge
+
+volumes:
+  redis-data:

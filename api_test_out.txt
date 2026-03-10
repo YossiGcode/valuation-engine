@@ -1,0 +1,13 @@
+=== TEST 1: GET /health ===
+Status: 200
+Body: {"status":"ok","version":"0.1.0"}
+PASS: /health returned 200
+
+=== TEST 2: GET /api/v1/financials/AAPL ===
+FAIL: {"detail":"Normalization failed for AAPL FY2024: ANTHROPIC_API_KEY not set. Add it to your .env file and Claude Code local environment variables."}
+
+=== TEST 3: POST /api/v1/dcf/AAPL ===
+FAIL: {"detail":"Normalization failed for AAPL FY2024: ANTHROPIC_API_KEY not set. Add it to your .env file and Claude Code local environment variables."}
+
+=== ALL TESTS COMPLETE ===
+Done, exit: 0 

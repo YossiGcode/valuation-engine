@@ -1,0 +1,20 @@
+[Unit]
+Description=Orchestrator DFA Service
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+User=orchestrator
+Group=orchestrator
+WorkingDirectory=/home/orchestrator/orchestrator-work/orchestrator_lib
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/home/orchestrator/orchestrator-work/orchestrator_lib/.env
+ExecStart=/bin/bash -c '/home/orchestrator/orchestrator-work/orchestrator_lib/.venv/bin/python -m orchestrator_lib.orchestrator_dfa --repo-path /home/orchestrator/orchestrator-test-copy --anchor-path /home/orchestrator/orchestrator-work/prod_states/test_engine.json --lock-path /tmp/orch_test_engine.lock --run-id "prod-$(date +%%Y%%m%%d-%%H%%M)"'
+SuccessExitStatus=1
+KillMode=mixed
+OOMScoreAdjust=-500
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

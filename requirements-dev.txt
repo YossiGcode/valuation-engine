@@ -1,0 +1,5 @@
+# Dev / CI: pre-commit and secret scanning
+# Install: pip install -r requirements-dev.txt && pre-commit install
+-r backend/requirements.txt
+pre-commit>=3.6.0
+detect-secrets>=1.5.0
