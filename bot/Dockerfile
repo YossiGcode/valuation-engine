@@ -29,6 +29,9 @@ RUN cd orchestrator_lib && pip install --no-cache-dir -e . && cd ..
 # Copy worker loop script
 COPY worker_loop.py /app/worker_loop.py
 
+# Copy Telegram listener script
+COPY telegram_listener.py /app/telegram_listener.py
+
 # Copy entrypoint script, fix line endings, and make executable
 COPY bot/entrypoint.sh /app/entrypoint.sh
 RUN dos2unix /app/entrypoint.sh && chmod +x /app/entrypoint.sh

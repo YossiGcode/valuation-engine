@@ -82,6 +82,25 @@ services:
       redis:
         condition: service_healthy
 
+  telegram_listener:
+    build:
+      context: .
+      dockerfile: bot/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    volumes:
+      - .:/repo
+    networks:
+      - orchestrator-net
+    entrypoint: ["python", "-u", "/app/telegram_listener.py"]
+    command: []
+    depends_on:
+      redis:
+        condition: service_healthy
+
   redis:
     image: redis:alpine
     restart: unless-stopped
