@@ -40,6 +40,7 @@ services:
       - /tmp:/tmp
     networks:
       - orchestrator-net
+    command: []
     healthcheck:
       test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
       interval: 30s
