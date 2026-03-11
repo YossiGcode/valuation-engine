@@ -3,120 +3,22 @@ services:
     build: backend
     restart: unless-stopped
     env_file: .env
-    volumes:
-      - .:/repo
+    ports:
+      - "8000:8000"
     networks:
-      - orchestrator-net
-    depends_on:
-      redis:
-        condition: service_healthy
+      - valuation-net
 
   frontend:
     build:
       context: ./frontend
-    image: orchestrator-test-copy-frontend
     ports:
-      - "80:80"
+      - "3000:80"
     restart: unless-stopped
     depends_on:
       - backend
     networks:
-      - orchestrator-net
-
-  bot:
-    build:
-      context: .
-      dockerfile: bot/Dockerfile
-    restart: on-failure
-    env_file: .env
-    environment:
-      ORCHESTRATOR_TASK_FILE: /tmp/recovery-task.json
-      ORCHESTRATOR_REPO_PATH: /repo
-      ORCHESTRATOR_ANCHOR_PATH: /tmp/anchor.json
-      ORCHESTRATOR_LOCK_PATH: /tmp/orchestrator.lock
-      ORCHESTRATOR_RUN_ID: prod-live
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    volumes:
-      - .:/repo
-      - /tmp:/tmp
-    networks:
-      - orchestrator-net
-    entrypoint: ["/app/entrypoint.sh"]
-    command: []
-    healthcheck:
-      test: ["CMD", "python", "-m", "orchestrator_lib.orchestrator_dfa", "--task-file", "/tmp/recovery-task.json", "--recovery-only"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    depends_on:
-      backend:
-        condition: service_started
-      redis:
-        condition: service_healthy
-
-  copilot_worker:
-    build:
-      context: .
-      dockerfile: bot/Dockerfile
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      ORCHESTRATOR_TASK_FILE: /tmp/recovery-task.json
-      ORCHESTRATOR_REPO_PATH: /repo
-      ORCHESTRATOR_ANCHOR_PATH: /tmp/anchor.json
-      ORCHESTRATOR_LOCK_PATH: /tmp/orchestrator.lock
-      ORCHESTRATOR_RUN_ID: prod-live
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    volumes:
-      - .:/repo
-      - /tmp:/tmp
-      - /var/run/docker.sock:/var/run/docker.sock
-    networks:
-      - orchestrator-net
-    entrypoint: ["python", "-u", "/app/worker_loop.py"]
-    command: []
-    depends_on:
-      backend:
-        condition: service_started
-      redis:
-        condition: service_healthy
-
-  telegram_listener:
-    build:
-      context: .
-      dockerfile: bot/Dockerfile
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    volumes:
-      - .:/repo
-    networks:
-      - orchestrator-net
-    entrypoint: ["python", "-u", "/app/telegram_listener.py"]
-    command: []
-    depends_on:
-      redis:
-        condition: service_healthy
-
-  redis:
-    image: redis:alpine
-    restart: unless-stopped
-    command: redis-server --appendonly yes
-    networks:
-      - orchestrator-net
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - valuation-net
 
 networks:
-  orchestrator-net:
+  valuation-net:
     driver: bridge
-
-volumes:
-  redis-data:

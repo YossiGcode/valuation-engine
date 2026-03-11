@@ -12,7 +12,6 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r backend/requirements.txt
-          pip install -r bot/requirements.txt
           pip install pytest pytest-cov
       - name: Run pytest
         run: pytest backend/tests/ tests/ -v --cov=backend --cov-report=xml
