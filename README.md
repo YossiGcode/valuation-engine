@@ -13,7 +13,7 @@ analysis and trading comps through a React dashboard.
 
 - **SEC EDGAR ingestion** — pulls raw XBRL companyfacts JSON directly from the 
   SEC API. No Bloomberg, no FMP subscription required for core functionality.
-- **XBRL normalization** — maps 46 UCOA keys across income statement, balance 
+- **XBRL normalization** — maps 47 UCOA keys across income statement, balance 
   sheet, and cash flow statement. Frame-based fiscal year matching (not the 
   unreliable `fy` field). Amendment-safe (most recent filing wins per frame).
 - **Multi-stage DCF** — 5-year UFCF projection, Gordon Growth terminal value, 
@@ -24,7 +24,7 @@ analysis and trading comps through a React dashboard.
   `type: calculated` tag. Every reported metric traces back to its XBRL source 
   tags. Nothing is a black box.
 - **React dashboard** — ticker search, live DCF with debounced assumption sliders, 
-  sensitivity heatmap, comps panel, and a full transparency table of all 46 UCOA 
+  sensitivity heatmap, comps panel, and a full transparency table of all 47 UCOA 
   metrics.
 
 ---
@@ -36,7 +36,7 @@ SEC EDGAR API
      ↓
 XBRL Ingestion (httpx + in-memory cache, TTL=24h)
      ↓
-XBRL Normalization (46 UCOA keys, frame-based fiscal year matching)
+XBRL Normalization (47 UCOA keys, frame-based fiscal year matching)
      ↓
 FastAPI Backend (/api/v1)
   ├── GET  /financials/{ticker}     → normalized FinancialStatement
@@ -52,7 +52,7 @@ React Frontend (Vite + TypeScript + Tailwind)
   ├── ProjectionChart (Chart.js)
   ├── SensitivityTable (heatmap)
   ├── CompsPanel
-  └── TransparencyTable (all 46 metrics, source tags, formulas)
+  └── TransparencyTable (all 47 metrics, source tags, formulas)
 ```
 
 ---
@@ -139,7 +139,7 @@ All endpoints under `/api/v1`.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/financials/{ticker}` | Normalized 46-key UCOA financial statement |
+| `GET` | `/financials/{ticker}` | Normalized 47-key UCOA financial statement |
 | `POST` | `/dcf/{ticker}` | 5-year UFCF DCF with full projected statements |
 | `GET` | `/seed-assumptions/{ticker}` | Historical EBIT margin + live Yahoo price |
 | `POST` | `/sensitivity/{ticker}` | WACC × TGR grid, N×M cells concurrent |
@@ -156,8 +156,8 @@ FastAPI auto-docs at `http://localhost:8000/docs`.
 
 - **Market price**: sourced from Yahoo Finance (no API key). Degrades gracefully 
   to `null` if unavailable.
-- **Sectors with non-standard XBRL**: banks (JPM threshold: 22/46), energy 
-  integrateds (XOM: 31/46). These sectors use different taxonomy structures.
+- **Sectors with non-standard XBRL**: banks (JPM threshold: 22/47), energy 
+  integrateds (XOM: 31/47). These sectors use different taxonomy structures.
 - **In-memory cache only**: restarts clear the cache. Redis swap-in is documented 
   in `backend/cache/cache.py`.
 - **FY2022–2024 only**: frame-based extraction is validated for these years.
@@ -168,7 +168,7 @@ FastAPI auto-docs at `http://localhost:8000/docs`.
 
 | Component | Status |
 |-----------|--------|
-| XBRL normalization (46 keys) | ✅ Production-stable |
+| XBRL normalization (47 keys) | ✅ Production-stable |
 | DCF engine + sensitivity | ✅ Production-stable |
 | Trading comps | ✅ Production-stable |
 | Multi-scenario DCF (bull/base/bear) | ✅ Complete |
