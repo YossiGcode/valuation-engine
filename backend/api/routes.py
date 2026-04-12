@@ -1,6 +1,8 @@
 import asyncio
+import re
+import logging
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends, Header
 import httpx
 
 from schemas.financials import (
@@ -11,9 +13,30 @@ from data.ingestion import fetch_as_reported, get_cik_from_ticker
 from data.normalization import normalize_raw_filing
 from models.engine import calculate_dcf
 from models import DCFPayload, ScenarioAssumptions
+from core.config import settings
 
-
+logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# ── Validation & Security ─────────────────────────────────────────────────────
+# Ticker validation: uppercase alphanumeric + dot/hyphen, max 10 chars
+TICKER_PATTERN = re.compile(r'^[A-Z0-9.\-]{1,10}$')
+
+def validate_ticker(ticker: str) -> str:
+    """Validate and normalize ticker symbol."""
+    ticker = ticker.upper().strip()
+    if not TICKER_PATTERN.match(ticker):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid ticker format. Must be 1-10 characters (A-Z, 0-9, ., -)."
+        )
+    return ticker
+
+async def verify_api_key(x_api_key: Optional[str] = Header(None)) -> None:
+    """Verify API key if configured. If API_KEY_HEADER is set, requests must include matching X-API-Key."""
+    if settings.API_KEY_HEADER:
+        if not x_api_key or x_api_key != settings.API_KEY_HEADER:
+            raise HTTPException(status_code=403, detail="Invalid or missing API key.")
 
 
 # ── Multi-Scenario DCF defaults ───────────────────────────────────────────────
@@ -43,13 +66,17 @@ async def get_normalized_financials(ticker: str, fiscal_year: int = 2024) -> Fin
         HTTPException 400: EDGAR fetch failure
         HTTPException 500: Normalization failure
     """
+    ticker = validate_ticker(ticker)
+
     try:
-        raw_xbrl = await fetch_as_reported(ticker.upper())
-        cik = await get_cik_from_ticker(ticker.upper())
+        raw_xbrl = await fetch_as_reported(ticker)
+        cik = await get_cik_from_ticker(ticker)
     except Exception as e:
+        # Sanitize error — don't leak internal details to client
+        logger.error(f"EDGAR fetch failed for {ticker}: {e}")
         raise HTTPException(
             status_code=400,
-            detail=f"Failed to fetch EDGAR data for {ticker}: {e}"
+            detail=f"Unable to fetch financial data for {ticker}. Please verify the ticker and try again."
         )
 
     try:
@@ -62,23 +89,34 @@ async def get_normalized_financials(ticker: str, fiscal_year: int = 2024) -> Fin
                 "accession_number": "latest",
                 "filed_date": f"{fiscal_year}-12-31"
             },
-            ticker=ticker.upper()
+            ticker=ticker
         )
         return FinancialStatement(**normalized_dict)
     except ValueError as ve:
         # Balance sheet imbalance or other validation errors
         if "ERR_MODEL_INVALID" in str(ve):
             raise HTTPException(status_code=422, detail=str(ve))
-        raise HTTPException(status_code=500, detail=f"Normalization failed for {ticker} FY{fiscal_year}: {ve}")
-    except Exception as e:
+        # Sanitize error — don't leak stack traces
+        logger.error(f"Normalization failed for {ticker} FY{fiscal_year}: {ve}")
         raise HTTPException(
             status_code=500,
-            detail=f"Normalization failed for {ticker} FY{fiscal_year}: {e}"
+            detail=f"Unable to normalize financial data for {ticker}. The company may have unusual accounting structures."
+        )
+    except Exception as e:
+        # Sanitize error — don't leak stack traces
+        logger.error(f"Normalization error for {ticker} FY{fiscal_year}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="An error occurred while processing financial data. Please try again."
         )
 
 
 @router.get("/financials/{ticker}", response_model=FinancialStatement)
-async def get_financials(ticker: str, fiscal_year: int = 2024):
+async def get_financials(
+    ticker: str,
+    fiscal_year: int = 2024,
+    _: None = Depends(verify_api_key)
+):
     """
     Retrieve normalized financial statements for a ticker.
 
@@ -92,6 +130,7 @@ async def get_financials(ticker: str, fiscal_year: int = 2024):
     Raises:
         HTTPException 400: EDGAR fetch failure
         HTTPException 500: Normalization failure
+        HTTPException 403: Invalid or missing API key (if configured)
     """
     return await get_normalized_financials(ticker, fiscal_year)
 
@@ -268,7 +307,12 @@ def _safe_divide(a: Optional[float], b: Optional[float]) -> Optional[float]:
 
 
 @router.post("/sensitivity/{ticker}", response_model=SensitivityResponse)
-async def run_sensitivity(ticker: str, body: SensitivityRequest, fiscal_year: int = 2024):
+async def run_sensitivity(
+    ticker: str,
+    body: SensitivityRequest,
+    fiscal_year: int = 2024,
+    _: None = Depends(verify_api_key)
+):
     """
     Run sensitivity analysis on WACC × Terminal Growth Rate grid.
 
@@ -279,13 +323,28 @@ async def run_sensitivity(ticker: str, body: SensitivityRequest, fiscal_year: in
 
     Returns:
         SensitivityResponse with grid of implied prices at each point
+
+    Raises:
+        HTTPException 400: Grid size exceeds maximum (max 20×20 = 400 cells)
+        HTTPException 403: Invalid or missing API key (if configured)
     """
     # Normalize ONCE — expensive I/O, not repeated per cell
+    ticker = validate_ticker(ticker)
     historical_data = await get_normalized_financials(ticker, fiscal_year)
-    market_price = await _fetch_market_price(ticker.upper())
+    market_price = await _fetch_market_price(ticker)
 
     wacc_values = _arange(*body.wacc_range)
     tgr_values = _arange(*body.tgr_range)
+
+    # Cap grid size: max 20×20 = 400 cells to prevent DoS via concurrent task explosion
+    max_grid_size = 400  # 20×20
+    grid_size = len(wacc_values) * len(tgr_values)
+    if grid_size > max_grid_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Sensitivity grid too large: {len(wacc_values)}×{len(tgr_values)} = {grid_size} cells. "
+                   f"Maximum is 20×20 = 400 cells. Reduce wacc_range or tgr_range."
+        )
 
     base = body.base_assumptions
 

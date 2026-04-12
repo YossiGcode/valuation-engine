@@ -8,7 +8,8 @@ from cache.cache import SimpleCache
 _cache = SimpleCache()
 
 # SEC EDGAR API headers — mandatory for SEC compliance
-_headers = {"User-Agent": "valuation-engine research@example.com"}
+# SEC requires a real contact email in User-Agent to avoid IP bans
+_headers = {"User-Agent": settings.SEC_USER_AGENT}
 
 
 async def get_cik_from_ticker(ticker: str) -> str:
