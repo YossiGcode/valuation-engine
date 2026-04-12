@@ -2,7 +2,7 @@
 
 Institutional-grade DCF valuation platform for US equities. Pulls directly from 
 SEC EDGAR (no paid data vendors required), normalizes raw XBRL filings against a 
-46-key Unified Chart of Accounts, and delivers multi-stage DCF with sensitivity 
+47-key Unified Chart of Accounts, and delivers multi-stage DCF with sensitivity 
 analysis and trading comps through a React dashboard.
 
 **503-ticker S&P 500 stress test: 486/503 clean (96.6% coverage)**
@@ -73,7 +73,7 @@ python -m venv .venv
 .venv/bin/pip install -r requirements.txt        # macOS/Linux
 
 cp ../.env.example ../.env
-# Edit .env — FMP_API_KEY optional, only needed for batch stress test
+# Edit .env — no FMP_API_KEY required; the batch stress test uses SEC EDGAR only
 
 python -m pytest tests/ -v                       # Unit tests (no network)
 uvicorn main:app --reload                        # Runs on :8000
@@ -95,13 +95,13 @@ cache instantly.
 
 ## UCOA Coverage
 
-The normalization layer maps 46 keys across all three financial statements:
+The normalization layer maps 47 keys across all three financial statements:
 
 | Statement | Keys | Notes |
 |-----------|------|-------|
 | Income Statement | 15 | Revenue through EPS |
 | Balance Sheet | 21 | Cash through TemporaryEquity |
-| Cash Flow Statement | 10 | CFO through CFF |
+| Cash Flow Statement | 11 | NetIncome_CFS (read-through alias of IS NetIncome) through CFF |
 
 **S&P 500 stress test results (503 tickers, FY2024):**
 
@@ -113,7 +113,7 @@ The normalization layer maps 46 keys across all three financial statements:
 
 Known permanent gaps: XOM CostOfRevenue (integrated refiner, no COGS disclosure), 
 JNJ OperatingIncome_EBIT (Kenvue spin-off restructured XBRL after FY2014). 
-Both are documented in `backend/data/normalization/__init__.py`.
+Both are documented in `backend/data/normalization/ucoa_map.py` (see the CRITICAL NOTES section).
 
 ---
 
@@ -127,7 +127,7 @@ python -m pytest tests/test_normalization.py -v
 # Integration tests (requires SEC EDGAR network access, ~5 min)
 python -m pytest tests/test_ucoa_coverage.py -v --integration
 
-# Full S&P 500 batch stress test (~35 min, requires FMP_API_KEY in .env)
+# Full S&P 500 batch stress test (~35 min, requires SEC EDGAR network access)
 python batch_stress_test.py
 ```
 

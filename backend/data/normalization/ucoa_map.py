@@ -2,7 +2,7 @@
 # Maps all financial statement line items to standardized keys
 
 UCOA_BASELINE = {
-    # Income Statement (14)
+    # Income Statement (15)
     "Revenue": [
         "Revenues",
         "SalesRevenueNet",
@@ -74,7 +74,7 @@ UCOA_BASELINE = {
         "WeightedAverageNumberOfSharesOutstandingDiluted"
     ],
 
-    # Balance Sheet (20)
+    # Balance Sheet (21)
     "Cash": [
         "CashAndCashEquivalentsAtCarryingValue",
         "CashCashEquivalentsAndShortTermInvestments",
