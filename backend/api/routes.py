@@ -2,7 +2,7 @@ import asyncio
 import re
 import logging
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException, Depends, Header
+from fastapi import APIRouter, HTTPException
 import httpx
 
 from schemas.financials import (
@@ -18,25 +18,16 @@ from core.config import settings
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# ── Validation & Security ─────────────────────────────────────────────────────
-# Ticker validation: uppercase alphanumeric + dot/hyphen, max 10 chars
-TICKER_PATTERN = re.compile(r'^[A-Z0-9.\-]{1,10}$')
+# ── Ticker Validation ─────────────────────────────────────────────────────────
+_TICKER_RE = re.compile(r'^[A-Z0-9.\-]{1,10}$')
 
-def validate_ticker(ticker: str) -> str:
+
+def _validate_ticker(ticker: str) -> str:
     """Validate and normalize ticker symbol."""
-    ticker = ticker.upper().strip()
-    if not TICKER_PATTERN.match(ticker):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid ticker format. Must be 1-10 characters (A-Z, 0-9, ., -)."
-        )
-    return ticker
-
-async def verify_api_key(x_api_key: Optional[str] = Header(None)) -> None:
-    """Verify API key if configured. If API_KEY_HEADER is set, requests must include matching X-API-Key."""
-    if settings.API_KEY_HEADER:
-        if not x_api_key or x_api_key != settings.API_KEY_HEADER:
-            raise HTTPException(status_code=403, detail="Invalid or missing API key.")
+    t = ticker.upper().strip()
+    if not _TICKER_RE.match(t):
+        raise HTTPException(status_code=422, detail="Invalid ticker symbol")
+    return t
 
 
 # ── Multi-Scenario DCF defaults ───────────────────────────────────────────────
@@ -66,7 +57,7 @@ async def get_normalized_financials(ticker: str, fiscal_year: int = 2024) -> Fin
         HTTPException 400: EDGAR fetch failure
         HTTPException 500: Normalization failure
     """
-    ticker = validate_ticker(ticker)
+    ticker = _validate_ticker(ticker)
 
     try:
         raw_xbrl = await fetch_as_reported(ticker)
@@ -114,8 +105,7 @@ async def get_normalized_financials(ticker: str, fiscal_year: int = 2024) -> Fin
 @router.get("/financials/{ticker}", response_model=FinancialStatement)
 async def get_financials(
     ticker: str,
-    fiscal_year: int = 2024,
-    _: None = Depends(verify_api_key)
+    fiscal_year: int = 2024
 ):
     """
     Retrieve normalized financial statements for a ticker.
@@ -129,9 +119,10 @@ async def get_financials(
 
     Raises:
         HTTPException 400: EDGAR fetch failure
+        HTTPException 422: Invalid ticker format or balance sheet imbalance
         HTTPException 500: Normalization failure
-        HTTPException 403: Invalid or missing API key (if configured)
     """
+    ticker = _validate_ticker(ticker)
     return await get_normalized_financials(ticker, fiscal_year)
 
 
@@ -192,7 +183,7 @@ async def run_multi_scenario_dcf(payload: DCFPayload):
         HTTPException 422: Fatal gap or WACC <= terminal_growth_rate
         HTTPException 500: Unexpected engine failure
     """
-    ticker = payload.ticker.upper()
+    ticker = _validate_ticker(payload.ticker)
 
     # Normalize once — I/O is expensive; all three scenarios share the same base year
     historical_data = await get_normalized_financials(ticker)
@@ -238,6 +229,7 @@ async def run_dcf(ticker: str, assumptions: DCFAssumptions, fiscal_year: int = 2
         HTTPException 422: Fatal gap — Revenue or OperatingIncome_EBIT missing from normalized data
         HTTPException 500: Unexpected DCF engine failure
     """
+    ticker = _validate_ticker(ticker)
     historical_data = await get_normalized_financials(ticker, fiscal_year)
 
     try:
@@ -270,6 +262,7 @@ async def seed_assumptions(ticker: str, fiscal_year: int = 2024):
         HTTPException 400: EDGAR fetch failure
         HTTPException 500: Normalization failure
     """
+    ticker = _validate_ticker(ticker)
     data = await get_normalized_financials(ticker, fiscal_year)
     market_price = await _fetch_market_price(ticker.upper())
 
@@ -310,8 +303,7 @@ def _safe_divide(a: Optional[float], b: Optional[float]) -> Optional[float]:
 async def run_sensitivity(
     ticker: str,
     body: SensitivityRequest,
-    fiscal_year: int = 2024,
-    _: None = Depends(verify_api_key)
+    fiscal_year: int = 2024
 ):
     """
     Run sensitivity analysis on WACC × Terminal Growth Rate grid.
@@ -326,10 +318,11 @@ async def run_sensitivity(
 
     Raises:
         HTTPException 400: Grid size exceeds maximum (max 20×20 = 400 cells)
-        HTTPException 403: Invalid or missing API key (if configured)
+        HTTPException 422: Invalid ticker format
+        HTTPException 500: Unexpected engine failure
     """
     # Normalize ONCE — expensive I/O, not repeated per cell
-    ticker = validate_ticker(ticker)
+    ticker = _validate_ticker(ticker)
     historical_data = await get_normalized_financials(ticker, fiscal_year)
     market_price = await _fetch_market_price(ticker)
 
@@ -386,6 +379,7 @@ async def get_comps(ticker: str, fiscal_year: int = 2024):
         CompsResponse with trailing and DCF-implied multiples
     """
     # 1. Get normalized data (reuses existing cache — no I/O if cached)
+    ticker = _validate_ticker(ticker)
     historical_data = await get_normalized_financials(ticker, fiscal_year)
     metrics = historical_data.metrics
 

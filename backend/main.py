@@ -1,15 +1,38 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 from api.routes import router
 from data.ingestion import fetch_as_reported
 from core.config import settings
 
+logger = logging.getLogger(__name__)
+
 # Rate limiter: 100 requests per minute per IP
 limiter = Limiter(key_func=get_remote_address, default_limits=["100/minute"])
+
+
+class APIKeyMiddleware(BaseHTTPMiddleware):
+    """Middleware to enforce API key if configured."""
+
+    async def dispatch(self, request: Request, call_next):
+        # Allow health check without API key
+        if request.url.path == "/health":
+            return await call_next(request)
+
+        # If API_KEY_HEADER is configured, enforce it
+        if settings.API_KEY_HEADER:
+            api_key = request.headers.get("X-API-Key")
+            if not api_key or api_key != settings.API_KEY_HEADER:
+                return JSONResponse(status_code=403, content={"detail": "Invalid or missing API key"})
+
+        return await call_next(request)
 
 # Tickers to pre-warm in EDGAR cache on startup
 WARMUP_TICKERS = ["AAPL", "MSFT", "GOOGL", "NVDA", "AMZN", "TSLA", "META", "PG", "JNJ", "JPM", "XOM"]
@@ -43,42 +66,40 @@ async def lifespan(app: FastAPI):
     yield
 
 
-# Production mode: disable auto-generated docs (Swagger/ReDoc)
-# Development mode: keep /docs and /redoc for testing
-docs_url = None if settings.ENVIRONMENT == "production" else "/docs"
-redoc_url = None if settings.ENVIRONMENT == "production" else "/redoc"
-
 app = FastAPI(
     title="Valuation Engine API",
     version="0.1.0",
     lifespan=lifespan,
-    docs_url=docs_url,
-    redoc_url=redoc_url,
+    docs_url=None if settings.ENVIRONMENT == "production" else "/docs",
+    redoc_url=None if settings.ENVIRONMENT == "production" else "/redoc",
     openapi_url=None if settings.ENVIRONMENT == "production" else "/openapi.json"
 )
 
-# CORS middleware — allow configured origins
-# Development: localhost:3000 and localhost:8000
-# Production: use CORS_ALLOWED_ORIGINS env var (comma-separated list)
-if settings.ENVIRONMENT == "production":
-    # Production: explicit allowlist from env var (e.g., "https://yourdomain.com,https://www.yourdomain.com")
-    allowed_origins = [
-        origin.strip() for origin in settings.CORS_ALLOWED_ORIGINS.split(",")
-    ] if settings.CORS_ALLOWED_ORIGINS else []
-else:
-    # Development: localhost
-    allowed_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+# Parse CORS origins from config
+allow_origins = [o.strip() for o in settings.CORS_ALLOWED_ORIGINS.split(",") if o.strip()]
 
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=allow_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST"],   # Explicit — only what frontend needs
-    allow_headers=["Content-Type"],  # Explicit — not wildcard
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
-# Add rate limiter
+# API key middleware (applied before rate limiting)
+app.add_middleware(APIKeyMiddleware)
+
+# Rate limiter
 app.state.limiter = limiter
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Too many requests. Please try again later."}
+    )
 
 # Include API routes with v1 prefix
 app.include_router(router, prefix="/api/v1")
