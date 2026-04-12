@@ -20,6 +20,7 @@ backend/logs/
 *.bat
 *.ps1
 *.txt
+!requirements-dev.txt
 val_*.py
 batch_stress_test.py
 diag_xom.py
